@@ -12,7 +12,7 @@ It is a show to watch: strokes have a human rhythm (few hands, overlapping gestu
 
 - The validated page becomes `packages/experiment-17-irodori/` and paints exactly as artifact v10 does.
 - It is reachable from the landing (its own card) and published on GitHub Pages with the other experiments.
-- The repo documents it like the others: README section, structure tree, deploy step.
+- The repo documents it like the others: README section and deploy step (the README's structure tree stops at 05, so 17 gets no line there, like 06–16).
 
 ## Non-goals
 
@@ -54,6 +54,7 @@ It is a show to watch: strokes have a human rhythm (few hands, overlapping gestu
   - Add the two links every experiment has: "Experiments", back to the landing, and "Exp · 17".
   - Draw them in Irodori's own type and colours, with no kanji and none of the series fonts, as its own identity asks.
   - Keep the top bar on one line at 1280 px. The control already moved to the footer for this reason.
+  - As built: a quiet row of its own above the title on larger screens; on phones only the arrow, first in the title row, so the painting keeps the spike's size there.
 - **Page head:**
   - `<title>IRODORI 彩り — Experiment 17</title>`;
   - an Italian meta description;
@@ -67,7 +68,6 @@ It is a show to watch: strokes have a human rhythm (few hands, overlapping gestu
   - Accent `--c17`: a pigment colour picked for contrast on the landing.
 - **README:**
   - a "17 · IRODORI 彩り" section in the style of 15 and 16;
-  - a line in the structure tree;
   - the intro notes that 17 ships its sample photos;
   - the tech table notes that 17 uses no library, only WebGL2.
 - **Deploy:** one more `cp -r packages/experiment-17-irodori _site/` line.
