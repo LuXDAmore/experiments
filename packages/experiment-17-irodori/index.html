@@ -89,6 +89,9 @@ body[data-medium=wc] { background:#f7f4ec; }
   .acts .btn { flex:1; padding:0 10px; }
   .acts .cov { width:100%; } .acts .cov .seg { flex:1; max-width:none; } .acts .cov .seg button { flex:1; }
 }
+/* narrowest phones (after the phone rules, which it refines): a smaller title so arrow, title and brush still share a row; where the brush wraps anyway (~280px),
+   a lower arrow keeps the title row as tall as the title alone */
+@media (max-width:340px) { .title { font-size:24px; } .series { margin-right:-4px; } .series a { min-height:28px; } }
 @media (max-height:500px) and (orientation:landscape) {
   body { grid-template-columns:minmax(0,1fr) min(46vw,380px); }
   .stage { grid-column:1; grid-row:1 / 4; }

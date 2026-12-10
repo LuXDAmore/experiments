@@ -124,6 +124,7 @@ experiments/
 - **Coverage**: "Dipinto 3/5 · 4/5 · 5/5" chooses how much of the photo stays visible between the strokes
 - **WebGL2**, no library: one canvas, instanced stroke strips painted into a buffer, one composite pass for paper, paint and colour test
 - `prefers-reduced-motion` shows the finished painting; without WebGL2 a short note says so
+- Serve it to try it locally (`npm run serve` in its folder, port 3017): opened straight from disk, the browser won't load the sample photos
 - Its own look, apart from the series: a painter's colour chart on paper, set in [Besley](https://fonts.google.com/specimen/Besley); the sample photos are the author's own
 
 ---
