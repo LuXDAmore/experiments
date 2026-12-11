@@ -95,6 +95,7 @@ body[data-medium=wc] { background:#f7f4ec; }
 @media (max-height:500px) and (orientation:landscape) {
   /* on the shortest phones the right column is taller than the screen: the page scrolls to "Scarica",
      the painting stays put (sticky, never taller than the screen). When everything fits, nothing scrolls */
+  html { overscroll-behavior-y:none; }   /* a pull down at the top doesn't reload the page (and lose the painting) */
   body { grid-template-columns:minmax(0,1fr) min(46vw,380px); height:auto; min-height:100%; overflow:visible; }
   .stage { grid-column:1; grid-row:1 / 4; position:sticky; top:0; max-height:100vh; max-height:100dvh; }
   .bar { grid-column:2; grid-row:1; padding:8px 16px 0 0; gap:6px 10px; }

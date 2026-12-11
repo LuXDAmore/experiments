@@ -77,7 +77,7 @@ It is a show to watch: strokes have a human rhythm (few hands, overlapping gestu
 
 ## Phone on its side (added after the Codex review)
 
-- **Problem:** on short landscape phones (844×340, 667×320, 740×330, 568×270) the right column is taller than the screen. The page cannot scroll, so "Scarica" and the coverage choice are cut off. The spike had the same problem.
+- **Problem:** on short landscape phones (844×340, 667×320, 740×330, 568×270, and also 640×360, 740×360, 812×375, 667×375) the right column is taller than the screen. The page cannot scroll, so "Scarica" and the coverage choice are cut off. The spike had the same problem.
 - **Approaches:**
   - A: compact the controls with CSS only. It fixes 844×340 but not 667×320 or 740×330.
   - B: the right column scrolls and the painting stays put. **Picked by the user.**
@@ -86,7 +86,9 @@ It is a show to watch: strokes have a human rhythm (few hands, overlapping gestu
   - The page may grow taller than the screen and scroll.
   - The painting stays where it is (sticky), at most as tall as the screen.
   - The colour test is drawn on the canvas, so it follows its labels while the page scrolls. The script re-measures on scroll: one line, the only change to the spike's script.
-  - When everything fits, nothing changes: no scroll and the same painting size.
+  - A pull down at the top doesn't reload the page (`overscroll-behavior`), so the painting isn't lost.
+  - When everything fits, nothing changes: no scroll and the same painting size and place.
+  - Where the column is taller, the painting is now centred on the screen rather than on the column, so it may sit a little higher.
 
 ## Left to the builder
 
