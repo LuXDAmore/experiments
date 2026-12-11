@@ -1,0 +1,10 @@
+{
+  "name": "@experiments/experiment-17-irodori",
+  "version": "1.0.0",
+  "description": "IRODORI — Dare colore: a painter paints your photo in oil or watercolour, stroke by stroke, with a colour test in Van Gogh's pigments and a choice of how much of the photo stays visible.",
+  "main": "index.html",
+  "scripts": {"serve":"npx serve . -p 3017 --no-clipboard","dev":"npx serve . -p 3017 --no-clipboard","preview":"npx serve . -p 3017 --no-clipboard"},
+  "keywords": ["webgl2","glsl","painting","brush","watercolour","oil","van-gogh","irodori"],
+  "author": "LuXDAmore",
+  "license": "MIT"
+}

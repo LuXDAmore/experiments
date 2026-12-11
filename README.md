@@ -2,7 +2,7 @@
 
 A **monorepo** of interactive frontend portfolio experiments built with ThreeJS, GSAP, Lenis, and TailwindCSS.
 
-Each experiment is self-contained — a single `index.html` with all assets (experiment 15 also ships its 3D flamingo model) — and lives in its own package under `packages/`.
+Each experiment is self-contained — a single `index.html` with all assets (experiment 15 also ships its 3D flamingo model, and experiment 17 its sample photos) — and lives in its own package under `packages/`.
 
 ---
 
@@ -115,6 +115,18 @@ experiments/
 - Pointer and touch move the gaze; a small info line (the three.js revision) sits bottom-left; `prefers-reduced-motion` shows one still frame; CSS gradient fallback without WebGL
 - After the background of [microsoft.ai](https://microsoft.ai): the same look, colours and parameter values, re-implemented with our own shaders and code; the site's gradient image is replaced by a procedural fit
 
+### 17 · IRODORI 彩り
+*Dare colore — a painter paints your photo in oil or watercolour, stroke by stroke, with Van Gogh's colours.*
+
+- **Flow**: choose the brush (oil or watercolour) and, if you like, "Dipingilo come se fossi Van Gogh"; pick one of six sample photos or your own; a colour test names the pigments and their share, then the painting covers the photo; download it as a PNG
+- **Strokes with a human rhythm**: a few hands at work at once, overlapping gestures, pauses to reload the brush; every refresh paints differently
+- **Oil**: loaded, bending strokes from masses to forms to details; **watercolour**: broad washes that must dry before the strokes go over them
+- **Coverage**: "Dipinto 3/5 · 4/5 · 5/5" chooses how much of the photo stays visible between the strokes
+- **WebGL2**, no library: one canvas, instanced stroke strips painted into a buffer, one composite pass for paper, paint and colour test
+- `prefers-reduced-motion` shows the finished painting; without WebGL2 a short note says so
+- Serve it to try it locally (`npm run serve` in its folder, port 3017): opened straight from disk, the browser won't load the sample photos
+- Its own look, apart from the series: a painter's colour chart on paper, set in [Besley](https://fonts.google.com/specimen/Besley); the sample photos are the author's own
+
 ---
 
 ## Tech stack (per experiment, loaded via CDN)
@@ -126,6 +138,8 @@ experiments/
 | [GSAP](https://gsap.com) | 3.12.5 | Animations + ScrollTrigger |
 | [Lenis](https://lenis.darkroom.engineering) | 1.0.42 | Smooth scroll |
 | [TailwindCSS](https://tailwindcss.com) | Play CDN v4 | Utility CSS |
+
+Experiment 17 uses no library: raw WebGL2.
 
 ---
 

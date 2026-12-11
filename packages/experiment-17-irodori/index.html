@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRODORI 彩り — Experiment 17</title>
+<meta name="description" content="IRODORI — Dare colore: un pittore dipinge la tua foto a olio o ad acquerello, pennellata dopo pennellata, con i colori di Van Gogh.">
+<meta name="theme-color" content="#ece8df">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Besley:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE   occasion, hushed: a painting performed in ten seconds; few words, lots of air, the photo brings the colour
+   IDEA    the page is the support itself: primed linen for oil, cold-pressed cotton paper for watercolour;
+           the photo lies on it in its own colours and is painted over, the colour test beside it with Van Gogh's paint names
+   PICTURE the live painting, as large as the screen allows, and its colour test
+   COLOUR  paper #f7f4ec or primed canvas #ece8df, Prussian-blue ink #14304a; chrome yellow #f2b705 only for the Van Gogh choice
+   TYPE    Besley, a Clarendon: the lettering of 19th-century paint labels
+   LAYOUT  laptop: the choices on one line (title, brush, Van Gogh, photo), painting centred, colour test + actions under it;
+           phone: same order, stacked (title and brush share a row); phone on its side: painting left, everything else right
+   CHANCE  every new start is a new painting (seed): the same photo is never painted twice the same way */
+:root { color-scheme:light; --ink:#14304a; --muted:#4a5a6b; --line:rgb(20 48 74 / .32); --chrome:#f2b705; }
+* { box-sizing:border-box; min-width:0; }
+html, body { height:100%; margin:0; }
+body {
+  background:#ece8df; color:var(--ink);
+  font:16px/1.4 Besley, Georgia, serif;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:hidden;
+  -webkit-tap-highlight-color:transparent;
+}
+body[data-medium=wc] { background:#f7f4ec; }
+/* the sheet: one canvas behind everything draws the paper (or canvas), the painting and the colour test */
+#cv { position:fixed; inset:0; width:100%; height:100%; display:block; }
+.bar, .stage, .foot { position:relative; }
+/* ── Top bar ── */
+.bar { display:flex; align-items:center; flex-wrap:wrap; gap:10px 22px; padding:6px max(16px,4vw) 2px; }
+.title { margin:0 auto 0 0; font-weight:600; font-size:clamp(30px,3.4vw,44px); line-height:1; letter-spacing:-.02em; }
+/* the way back to the other experiments: a quiet row of its own above the title (flex-basis 100% wraps it onto its own line) */
+.series { flex:0 0 100%; display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--muted); }
+.series a { min-height:24px; display:inline-flex; align-items:center; gap:6px; color:var(--ink); text-decoration:none; }   /* 24px: a comfortable tap target */
+.series a:hover { text-decoration:underline; text-underline-offset:3px; }
+.back::before { content:'←'; }
+/* phones: no row of its own (every pixel of height goes to the painting) — just the arrow, first in the title row */
+@media (max-width:600px), (max-height:500px) and (orientation:landscape) {
+  .series { flex:0 0 auto; font-size:20px; } .series span { display:none; }
+  .series a { min-height:44px; }   /* as tall as the brush buttons: a bigger target, no extra height */
+  .bar .seg button { padding:0 10px; }   /* the portrait phone's padding: with the arrow, the brush still fits beside the title */
+}
+.seg { display:flex; padding:3px; border:1px solid var(--line); border-radius:6px; }
+.seg button { font:inherit; font-size:15px; border:0; background:none; color:var(--ink); padding:0 16px; height:38px; border-radius:4px; cursor:pointer; }
+.seg button[aria-pressed=true] { background:var(--ink); color:#f7f4ec; }
+/* how much of the photo gets painted: 3/5 and 4/5 leave it showing between the strokes (beside "Ridipingi": it starts a new painting too) */
+.cov { display:inline-flex; align-items:center; gap:8px; margin-right:auto; font-size:15px; color:var(--muted); }
+.cov .seg button { padding:0 12px; font-variant-numeric:tabular-nums; }
+.vg { display:inline-flex; align-items:center; gap:10px; min-height:44px; font-size:15px; cursor:pointer; }
+.vg input { appearance:none; -webkit-appearance:none; flex:none; margin:0; width:22px; height:22px; border:1.5px solid var(--ink); border-radius:3px; background:transparent; display:grid; place-items:center; cursor:pointer; }
+.vg input:checked { background:var(--chrome); }
+.vg input:checked::after { content:''; width:10px; height:5px; border:solid var(--ink); border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }
+/* ── Stage: the painting is placed in here by script, with room around it for its loose edge ── */
+.stage { cursor:pointer; }
+/* ── Foot: colour test, actions ── */
+.foot { display:grid; justify-items:center; gap:8px; padding:0 max(16px,4vw) 12px; }
+.fit { width:max(var(--paint-w,100%), min(100%,440px)); max-width:100%; }   /* as wide as the painting, never too narrow for the labels */
+#chart { height:52px; }
+.labels { display:flex; align-items:flex-start; font-size:13px; line-height:1.2; color:var(--muted); font-variant-numeric:tabular-nums; }
+/* under each test stroke: Van Gogh's name for the paint, and how much of the photo it covers; the one being laid lifts */
+.labels span { flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:1px; padding:0 3px; text-align:center; text-wrap:balance; hyphens:auto; transition:color .25s, transform .25s; }
+.labels small { font-size:12px; }
+.labels span.on { color:var(--ink); transform:translateY(-2px); }
+.row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.note { margin:0; font-size:15px; font-style:italic; }   /* only when something went wrong */
+.btn { font:inherit; font-size:15px; display:inline-flex; align-items:center; justify-content:center; height:44px; padding:0 18px; border-radius:6px; border:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer; white-space:nowrap; }
+.btn.primary { background:var(--ink); color:#f7f4ec; border-color:var(--ink); }
+.btn:disabled { opacity:.35; cursor:default; }
+.series a:focus-visible, .btn:focus-visible, .seg button:focus-visible, .thumb:focus-visible, .vg input:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+.pick { display:flex; align-items:center; gap:10px; }
+.photos { display:flex; gap:6px; align-items:center; overflow-x:auto; padding:2px; scrollbar-width:none; }
+.thumb { flex:none; width:46px; height:40px; border-radius:4px; border:2px solid transparent; padding:0; background:#ccc center/cover; cursor:pointer; }
+.thumb[aria-pressed=true] { border-color:var(--ink); }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+/* phone: every pixel of height goes to the painting — title and brush share a row, a lower colour test */
+@media (max-width:600px) {
+  .bar { gap:6px 12px; padding-top:10px; }
+  .title { font-size:28px; }
+  .seg { flex:1 0 auto; max-width:250px; } .seg button { flex:1 0 auto; padding:0 10px; white-space:nowrap; }   /* never squeezed: it wraps under the title instead */
+  .pick { width:100%; } .photos { flex:1; }
+  #chart { height:44px; }
+  .labels { font-size:11.5px; } .labels small { font-size:11px; } .labels span { padding:0 1px; }
+  .acts .btn { flex:1; padding:0 10px; }
+  .acts .cov { width:100%; } .acts .cov .seg { flex:1; max-width:none; } .acts .cov .seg button { flex:1; }
+}
+/* narrowest phones (after the phone rules, which it refines): a smaller title so arrow, title and brush still share a row; where the brush wraps anyway (~280px),
+   a lower arrow keeps the title row as tall as the title alone */
+@media (max-width:340px) { .title { font-size:24px; } .series { margin-right:-4px; } .series a { min-height:28px; } }
+@media (max-height:500px) and (orientation:landscape) {
+  /* on the shortest phones the right column is taller than the screen: the page scrolls to "Scarica",
+     the painting stays put (sticky, never taller than the screen). When everything fits, nothing scrolls */
+  html { overscroll-behavior-y:none; }   /* a pull down at the top doesn't reload the page (and lose the painting) */
+  body { grid-template-columns:minmax(0,1fr) min(46vw,380px); height:auto; min-height:100%; overflow:visible; }
+  .stage { grid-column:1; grid-row:1 / 4; position:sticky; top:0; max-height:100vh; max-height:100dvh; }
+  .bar { grid-column:2; grid-row:1; padding:8px 16px 0 0; gap:6px 10px; }
+  .foot { grid-column:2; grid-row:3; padding:0 16px 8px 0; gap:6px; }
+  .title { font-size:24px; }
+  .pick { width:100%; } .photos { flex:1; }
+  #chart { height:40px; }
+  .labels { font-size:11.5px; } .labels small { font-size:11px; }
+  .acts .btn { flex:1; padding:0 8px; }
+  .acts .cov { width:100%; } .acts .cov .seg { flex:1; max-width:none; } .acts .cov .seg button { flex:1; }
+}
+@media (prefers-reduced-motion:reduce) { .labels span { transition:none; } }
+</style>
+</head>
+<body data-medium="oil">
+<canvas id="cv" role="img" aria-label="Il quadro e la prova colore"></canvas>
+<header class="bar">
+  <nav class="series" aria-label="Experiments"><a class="back" href="../landing/index.html" aria-label="Back to all experiments"><span>Experiments</span></a><span aria-hidden="true">Exp · 17</span></nav>
+  <h1 class="title">Irodori</h1>
+  <div class="seg" role="group" aria-label="Pennello">
+    <button aria-pressed="true" data-medium="oil">Olio</button>
+    <button aria-pressed="false" data-medium="wc">Acquerello</button>
+  </div>
+  <label class="vg"><input type="checkbox" id="vg"> Dipingilo come se fossi Van Gogh</label>
+  <div class="pick">
+    <div class="photos" id="photos" role="group" aria-label="Foto di esempio"></div>
+    <button class="btn" id="mine">La tua foto</button>
+    <input id="file" type="file" accept="image/*" hidden>
+  </div>
+</header>
+
+<main class="stage" id="stage"></main>
+
+<footer class="foot">
+  <div class="fit">
+    <div id="chart"></div>
+    <div class="labels" id="labels"></div>
+  </div>
+  <p class="fit note" id="note" role="alert" hidden></p>
+  <p class="sr" id="said" aria-live="polite"></p>
+  <div class="fit row acts">
+    <div class="cov"><span aria-hidden="true">Dipinto</span>
+      <div class="seg" role="group" aria-label="Quanto della foto dipingere">
+        <button aria-pressed="false" data-cover="3">3/5</button>
+        <button aria-pressed="false" data-cover="4">4/5</button>
+        <button aria-pressed="true" data-cover="5">5/5</button>
+      </div>
+    </div>
+    <button class="btn" id="replay">Rivedi</button>
+    <button class="btn" id="again">Ridipingi</button>
+    <button class="btn primary" id="save" disabled>Scarica</button>
+  </div>
+</footer>
+
+<script>
+{
+// ════════════════════════════════════════════════════════════════════════
+//  Timeline (seconds). The whole show lasts about 11 s.
+// ════════════════════════════════════════════════════════════════════════
+const T = {
+  photoIn: 0.5,                                           // 1. the photo lies on the support, in its own colours
+  swatchStart: 0.2, swatchGap: 0.34, swatchDur: 0.55,   // 2. colour test beside it
+  masses: 4.6, refine: 1.2, details: 1.1,                // 3. painting over the photo: masses colour by colour, then forms, then details
+  finish: 0.9,                                            // 4. watercolour dries / raking light on the oil
+};
+const SAMPLES = ['garden', 'enoden', 'forest', 'fuji', 'enoshima', 'leaves'];
+const SAMPLE_NAMES = { garden: "L'ombrello tra gli aceri", enoden: 'Il tram nel verde', forest: "Bosco d'autunno",
+  fuji: 'Il Fuji al tramonto', enoshima: 'Luci di notte al passaggio a livello', leaves: 'Foglie verdi e arancio' };
+const K_MAX = 6;
+
+// ── small helpers ─────────────────────────────────────────────────────────
+const $ = s => document.querySelector(s);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const mulberry = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+// Two stroke directions mixed by t (a stroke has no head or tail, so the doubled angles are blended)
+const blendAng = (a, b, t) => 0.5 * Math.atan2((1 - t) * Math.sin(2 * a) + t * Math.sin(2 * b), (1 - t) * Math.cos(2 * a) + t * Math.cos(2 * b));
+// sRGB → linear light → OKLab, a perceptual space: distances there match what the eye sees
+const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+function oklabLin(r, g, b) {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+          1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+          0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+}
+const oklab = (r, g, b) => oklabLin(lin(r), lin(g), lin(b));
+function rgb2hsv([r, g, b]) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h / 6 + 1) % 1, mx ? d / mx : 0, mx]; }
+function hsv2rgb([h, s, v]) { const f = n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; }
+
+// One noise for the whole page (a 256² tile, 4 channels). The shaders read it as a texture; the script samples it
+// the same way (bilinear, repeating), so the loose edge the strokes are planned for is the edge the shader draws.
+const NOISE_TILE = noiseTile();
+function tn(x, y, c = 0) {   // = texture(uN, p/64.)[c] in the shaders: smooth noise, one feature per unit
+  const fx = x * 4 - 0.5, fy = y * 4 - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+  const v = (i, j) => NOISE_TILE[(((iy + j) & 255) * 256 + ((ix + i) & 255)) * 4 + c];
+  return ((v(0, 0) * (1 - tx) + v(1, 0) * tx) * (1 - ty) + (v(0, 1) * (1 - tx) + v(1, 1) * tx) * ty) / 255;
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  Pigments: every colour of the photo is named with Van Gogh's paints, as he would have mixed it
+// ════════════════════════════════════════════════════════════════════════
+// [name on the chart, r, g, b of the paint]. His order to Tasset from Arles, 4 September 1888 (letter 674),
+// plus the green cinnabar of letter 593. No black: he mixed his darks
+const PALETTE_VG = [
+  ['Bianco di zinco', 247, 247, 244], ["Bianco d'argento", 243, 238, 226],
+  ['Giallo di cromo 1', 248, 224, 44], ['Giallo di cromo 2', 245, 184, 0], ['Giallo di cromo 3', 238, 128, 20],
+  ['Ocra gialla', 200, 150, 60], ['Minio', 234, 98, 40], ['Vermiglione', 222, 56, 32],
+  ['Lacca geranio', 214, 62, 102], ['Carminio', 160, 24, 56], ['Lacca ordinaria', 120, 30, 52],
+  ['Cinabro verde', 122, 182, 72], ['Verde Veronese', 52, 170, 108], ['Verde smeraldo', 24, 118, 96],
+  ['Blu cobalto', 46, 96, 180], ['Oltremare', 40, 58, 158], ['Blu di Prussia', 22, 56, 92],
+];
+
+// The closest paint straight from the tube, or a mix of two when that is clearly closer.
+// Mixing is modelled as the geometric mean of the reflectances, a fair stand-in for paints mixed on a palette.
+function namePigments(pal) {
+  const P = PALETTE_VG.map(([name, r, g, b]) => ({ name, ln: [r, g, b].map(v => Math.log(Math.max(1e-4, lin(v / 255)))) }));
+  const dist = (ln, lab) => { const m = oklabLin(...ln.map(Math.exp)); return (m[0] - lab[0]) ** 2 + (m[1] - lab[1]) ** 2 + (m[2] - lab[2]) ** 2; };
+  pal.forEach(c => {
+    let best = null, bd = 1e9;
+    P.forEach(a => { const dd = dist(a.ln, c.lab); if (dd < bd) { bd = dd; best = [a]; } });
+    let bm = Math.min(bd * 0.5, bd - 0.0012);
+    P.forEach((a, i) => P.forEach((b, j) => {
+      if (j <= i) return;
+      for (let t = 0.2; t < 0.85; t += 0.1) {
+        const dd = dist(a.ln.map((v, n) => t * v + (1 - t) * b.ln[n]), c.lab);
+        if (dd < bm) { bm = dd; best = t >= 0.5 ? [a, b] : [b, a]; }   // the main pigment first
+      }
+    }));
+    const [a, b] = best;
+    c.pig = b ? `${a.name} e ${b.name[0].toLowerCase()}${b.name.slice(1)}` : a.name;
+  });
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  Photo analysis: palette (k-means), edge directions (structure tensor), the watercolour's simplified photo and washes
+// ════════════════════════════════════════════════════════════════════════
+// The photo drawn at a given long side, on the paper's white (a transparent PNG must not turn black)
+function drawn(bitmap, long, read = false) {
+  const s = long / Math.max(bitmap.width, bitmap.height), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bitmap.width * s)); c.height = Math.max(1, Math.round(bitmap.height * s));
+  const x = c.getContext('2d', read ? { willReadFrequently: true } : undefined);
+  x.fillStyle = '#f7f4ec'; x.fillRect(0, 0, c.width, c.height);
+  x.imageSmoothingQuality = 'high'; x.drawImage(bitmap, 0, 0, c.width, c.height);
+  return c;
+}
+const pixels = (bitmap, long) => { const c = drawn(bitmap, long, true); return c.getContext('2d').getImageData(0, 0, c.width, c.height); };
+
+// Up to 6 dominant colours: k-means in OKLab, near-duplicates merged, crumbs dropped
+function extractPalette(img) {
+  const d = img.data, n = d.length / 4, lab = new Float32Array(n * 3), rgb = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = d[i * 4] / 255, g = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255;
+    rgb.set([r, g, b], i * 3); lab.set(oklab(r, g, b), i * 3);
+  }
+  const rnd = mulberry(11), dist = (i, c) => (lab[i * 3] - c[0]) ** 2 + (lab[i * 3 + 1] - c[1]) ** 2 + (lab[i * 3 + 2] - c[2]) ** 2;
+  // k-means++ seeding: each new centre far from the ones already chosen
+  const C = [Array.from(lab.subarray(0, 3))], D = new Float32Array(n).fill(1e9);
+  while (C.length < K_MAX) {
+    let sum = 0; for (let i = 0; i < n; i++) { D[i] = Math.min(D[i], dist(i, C[C.length - 1])); sum += D[i]; }
+    let r = rnd() * sum, i = 0; while (i < n - 1 && (r -= D[i]) > 0) i++;
+    C.push(Array.from(lab.subarray(i * 3, i * 3 + 3)));
+  }
+  let S = [];
+  for (let it = 0; it < 12; it++) {
+    S = C.map(() => ({ lab: [0, 0, 0], rgb: [0, 0, 0], n: 0 }));
+    for (let i = 0; i < n; i++) {
+      let best = 0, bd = 1e9; for (let k = 0; k < C.length; k++) { const dd = dist(i, C[k]); if (dd < bd) { bd = dd; best = k; } }
+      const s = S[best]; s.n++;
+      for (let j = 0; j < 3; j++) { s.lab[j] += lab[i * 3 + j]; s.rgb[j] += rgb[i * 3 + j]; }
+    }
+    S.forEach((s, k) => { if (s.n) C[k] = s.lab.map(v => v / s.n); });
+  }
+  const pal = S.filter(s => s.n).map(s => ({ lab: s.lab.map(v => v / s.n), rgb: s.rgb.map(v => v / s.n), share: s.n / n }))
+               .sort((a, b) => b.share - a.share);
+  const kept = [];   // merge colours the eye can barely tell apart
+  for (const c of pal) {
+    const twin = kept.find(k => Math.hypot(k.lab[0] - c.lab[0], k.lab[1] - c.lab[1], k.lab[2] - c.lab[2]) < 0.055);
+    if (!twin) { kept.push(c); continue; }
+    const w = twin.share + c.share;
+    for (const key of ['lab', 'rgb']) twin[key] = twin[key].map((v, j) => (v * twin.share + c[key][j] * c.share) / w);
+    twin.share = w;
+  }
+  return kept.filter(c => c.share >= 0.015);
+}
+
+// Structure tensor: for every pixel, how strongly and in which direction the colour changes.
+// Two scales: "fine" follows small edges, "big" follows the large forms (for the big brushes)
+function edgeFields(img) {
+  const { width: w, height: h, data: d } = img, N = w * h;
+  const xx = new Float32Array(N), yy = new Float32Array(N), xy = new Float32Array(N);
+  const at = (x, y, c) => d[(clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)) * 4 + c] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let a = 0, b = 0, e = 0;
+    for (let c = 0; c < 3; c++) {   // Sobel on each channel
+      const fx = (at(x + 1, y - 1, c) + 2 * at(x + 1, y, c) + at(x + 1, y + 1, c) - at(x - 1, y - 1, c) - 2 * at(x - 1, y, c) - at(x - 1, y + 1, c)) * 0.25;
+      const fy = (at(x - 1, y + 1, c) + 2 * at(x, y + 1, c) + at(x + 1, y + 1, c) - at(x - 1, y - 1, c) - 2 * at(x, y - 1, c) - at(x + 1, y - 1, c)) * 0.25;
+      a += fx * fx; b += fy * fy; e += fx * fy;
+    }
+    const i = y * w + x; xx[i] = a; yy[i] = b; xy[i] = e;
+  }
+  const blurred = r => {
+    const f = { w, h, xx: xx.slice(), yy: yy.slice(), xy: xy.slice() };
+    for (const a of [f.xx, f.yy, f.xy]) for (let p = 0; p < 2; p++) { boxBlur(a, w, h, r, true); boxBlur(a, w, h, r, false); }
+    return f;
+  };
+  return { fine: blurred(3), big: blurred(9) };
+}
+function boxBlur(f, w, h, r, horiz) {   // running-sum box blur along one axis
+  const len = horiz ? w : h, lines = horiz ? h : w, tmp = new Float32Array(len);
+  for (let l = 0; l < lines; l++) {
+    const idx = i => horiz ? l * w + i : i * w + l;
+    let acc = 0; for (let i = -r; i <= r; i++) acc += f[idx(clamp(i, 0, len - 1))];
+    for (let i = 0; i < len; i++) {
+      tmp[i] = acc / (2 * r + 1);
+      acc += f[idx(clamp(i + r + 1, 0, len - 1))] - f[idx(clamp(i - r, 0, len - 1))];
+    }
+    for (let i = 0; i < len; i++) f[idx(i)] = tmp[i];
+  }
+}
+
+// Watercolour: the photo simplified as a painter sees it, flat patches with clean edges (a Kuwahara filter):
+// every pixel takes the mean colour of the calmest of the four squares around it. Once per photo.
+function simplified(src, r = 4) {
+  const { width: w, height: h, data: d } = src, W = w + 1;
+  const sat = Array.from({ length: 5 }, () => new Float64Array(W * (h + 1)));   // summed-area tables of r, g, b, lum, lum²
+  for (let y = 0; y < h; y++) {
+    const acc = [0, 0, 0, 0, 0];
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, R = d[i] / 255, G = d[i + 1] / 255, B = d[i + 2] / 255, L = 0.3 * R + 0.59 * G + 0.11 * B, v = [R, G, B, L, L * L];
+      for (let c = 0; c < 5; c++) { acc[c] += v[c]; sat[c][(y + 1) * W + x + 1] = sat[c][y * W + x + 1] + acc[c]; }
+    }
+  }
+  const box = (c, x0, y0, x1, y1) => sat[c][y1 * W + x1] - sat[c][y0 * W + x1] - sat[c][y1 * W + x0] + sat[c][y0 * W + x0];   // sum over [x0,x1) × [y0,y1)
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let best = 1e9, q = null;
+    for (const [ax, ay] of [[-r, -r], [0, -r], [-r, 0], [0, 0]]) {
+      const x0 = clamp(x + ax, 0, w), y0 = clamp(y + ay, 0, h), x1 = clamp(x + ax + r + 1, 0, w), y1 = clamp(y + ay + r + 1, 0, h);
+      const n = (x1 - x0) * (y1 - y0), m = box(3, x0, y0, x1, y1) / n, v = box(4, x0, y0, x1, y1) / n - m * m;
+      if (v < best) { best = v; q = [x0, y0, x1, y1, n]; }
+    }
+    const i = (y * w + x) * 4;
+    for (let c = 0; c < 3; c++) out[i + c] = Math.round(box(c, q[0], q[1], q[2], q[3]) / q[4] * 255);
+    out[i + 3] = 255;
+  }
+  return { w, h, data: out };
+}
+
+// Watercolour washes, light → dark, as a painter lays them: a light wash over everything but the whites (wet-in-wet),
+// then the middle values, then the darks (wet-on-dry). Each wash is the photo's own colour, thinned so that together
+// they add up to it. Each is laid with a big soft brush, one area at a time (roughly one colour, the sky, a tree...):
+// broad strokes side by side, top to bottom, back and forth, each one picking up the wet edge of the one above, on a
+// board tilted a little. While wet they melt together; where the brush comes back to an edge that has dried, a faint line stays.
+// The areas, their order and the strokes are new every time.
+// Per wash, in seconds into the painting (the masses end at T.masses): from = the first stroke, met = the last stroke is laid,
+// wet = how long it stays wet; brush = its width (fraction of the long side); areas = how many areas (min, max)
+const WASHES = [
+  { from: 0, met: 1.75, wet: 0.7, brush: 0.09, areas: [4, 6] },   // the first one, wet-in-wet, stays wet longest
+  { from: 1.5, met: 3.2, wet: 0.5, brush: 0.065, areas: [3, 5] },
+  { from: 2.75, met: 4.15, wet: 0.5, brush: 0.05, areas: [3, 5] },
+];
+const NEIGHBOURS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];   // the 8 around a node of the grid
+// thr: a wash covers what is darker than this; soft: how much its edge bleeds;
+// map: when each wash reaches each spot of a grid (s; the shader reads it as a texture); start / end: the first touch, the last dry spot;
+// open: the share of the painting where the photo is left showing (3/5, 4/5), in the seams between the first wash's strokes;
+// gap: where (over 1: the photo shows; the shader reads it as a texture too)
+function planWashes(abs, seed, open) {
+  const rnd = mulberry(seed + 31), { w, h, data: d } = abs;
+  abs.lum ??= Float32Array.from({ length: w * h }, (_, i) => (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) / 255);
+  abs.sorted ??= abs.lum.slice().sort();   // both once per photo
+  const lum = abs.lum, pct = q => abs.sorted[Math.floor(q * (abs.sorted.length - 1))];
+  const thr = [0.88, clamp(pct(0.6 + 0.08 * rnd()), 0.3, 0.72), clamp(pct(0.25 + 0.08 * rnd()), 0.12, 0.42)];   // the darks of this photo, read a little differently each time
+  const soft = [0.08 + 0.04 * rnd(), 0.025 + 0.02 * rnd(), 0.02 + 0.02 * rnd()];   // the first wash bleeds (wet-in-wet), the others dry with an edge
+  // the grid, about 160 nodes on the long side: each node's colour (OKLab) and value. Once per photo
+  if (!abs.grid) {
+    const long = Math.max(w, h), gw = Math.max(2, Math.round(w / long * 160)), gh = Math.max(2, Math.round(h / long * 160));
+    const lab = new Float32Array(gw * gh * 3), val = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      const x0 = Math.floor(i * w / gw), x1 = Math.max(x0 + 1, Math.floor((i + 1) * w / gw)), y0 = Math.floor(j * h / gh), y1 = Math.max(y0 + 1, Math.floor((j + 1) * h / gh));
+      let r = 0, g = 0, b = 0, L = 0, n = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const p = y * w + x; r += d[p * 4]; g += d[p * 4 + 1]; b += d[p * 4 + 2]; L += lum[p]; n++; }
+      lab.set(oklab(r / n / 255, g / n / 255, b / n / 255), (j * gw + i) * 3); val[j * gw + i] = L / n;
+    }
+    // what makes two nodes the same area for the painter: close in place, close in colour. The colour of the
+    // neighbourhood (a 5 × 5 box), not of the single leaf: a tree is one area, not a speckle of two
+    const near = new Float32Array(lab.length), tmp = new Float32Array(lab.length);
+    [[lab, tmp, 1, 0], [tmp, near, 0, 1]].forEach(([src, dst, di, dj]) => {   // across, then down
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) for (let q = 0; q < 3; q++) {
+        let sum = 0, c = 0;
+        for (let o = -2; o <= 2; o++) { const ii = i + o * di, jj = j + o * dj; if (ii >= 0 && jj >= 0 && ii < gw && jj < gh) { sum += src[(jj * gw + ii) * 3 + q]; c++; } }
+        dst[(j * gw + i) * 3 + q] = sum / c;
+      }
+    });
+    const feat = new Float32Array(gw * gh * 5);
+    for (let n = 0; n < gw * gh; n++) feat.set([3 * (n % gw) / Math.max(gw, gh), 3 * Math.floor(n / gw) / Math.max(gw, gh), 2 * near[n * 3], 2 * near[n * 3 + 1], 2 * near[n * 3 + 2]], n * 5);   // place weighs more: an area is one piece
+    abs.grid = { gw, gh, val, feat };
+  }
+  const { gw, gh, val, feat } = abs.grid, N = gw * gh, L = Math.max(gw, gh);
+  // where the brush did not pass (a gap between two strokes, the whites, a thin tip of a shape), the water of the stroke
+  // next to it runs in: the earliest time it can get there (Dijkstra from the laid spots next to a missed one), at `slow` s per sheet
+  const bleed = (t, slow) => {
+    const ht = [], hn = [];
+    const push = (tt, n) => {   // a small binary heap: the next spot the water reaches
+      let i = ht.length; ht.push(tt); hn.push(n);
+      while (i > 0) { const p = (i - 1) >> 1; if (ht[p] <= tt) break; ht[i] = ht[p]; hn[i] = hn[p]; i = p; }
+      ht[i] = tt; hn[i] = n;
+    };
+    const pop = () => {
+      const n = hn[0], lt = ht.pop(), ln = hn.pop();
+      if (ht.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= ht.length) break; if (c + 1 < ht.length && ht[c + 1] < ht[c]) c++; if (ht[c] >= lt) break; ht[i] = ht[c]; hn[i] = hn[c]; i = c; } ht[i] = lt; hn[i] = ln; }
+      return n;
+    };
+    const missed = new Uint8Array(N); for (let n = 0; n < N; n++) missed[n] = t[n] === Infinity ? 1 : 0;   // only these fill in: what the brush laid keeps its time
+    const inside = (i, j) => i >= 0 && j >= 0 && i < gw && j < gh;
+    for (let n = 0; n < N; n++) if (!missed[n]) {
+      const i = n % gw, j = (n - i) / gw;
+      if (NEIGHBOURS.some(([di, dj]) => inside(i + di, j + dj) && missed[(j + dj) * gw + i + di])) push(t[n], n);
+    }
+    while (ht.length) {
+      const tt = ht[0], n = pop(); if (tt > t[n]) continue;   // already reached sooner (t is float64: the same number as in the heap)
+      const i = n % gw, j = (n - i) / gw;
+      for (let e = 0; e < 8; e++) {
+        const ii = i + NEIGHBOURS[e][0], jj = j + NEIGHBOURS[e][1]; if (!inside(ii, jj)) continue;
+        const m = jj * gw + ii, nt = tt + (NEIGHBOURS[e][0] && NEIGHBOURS[e][1] ? Math.SQRT2 : 1) / L * slow;
+        if (missed[m] && nt < t[m]) { t[m] = nt; push(nt, m); }
+      }
+    }
+  };
+  const map = new Float32Array(N * 4), start = [], at = [], wets = [], need = new Float64Array(N);
+  // (first wash) how deep inside the nearest stroke each spot lies: 0 on its line, 1 at its edge, 2 no stroke went there
+  const depth = new Float32Array(N).fill(2), gap = new Float32Array(N);
+  const tilt = (rnd() - 0.5) * 0.5;   // how the board leans today: the strokes run along it
+  // Where one area ends and the next begins: where the colour changes, if it does; across an even colour (a sky) not a straight
+  // cut but a line that wanders. So the areas are found with each node's place pushed a little by a smooth noise, new every time
+  const F = feat.slice(), wo = [rnd() * 64, rnd() * 64];
+  for (let n = 0; n < N; n++) {
+    const i = n % gw, j = (n - i) / gw;
+    F[n * 5] = 3 * (i + 22 * (tn(i / 26 + wo[0], j / 26 + wo[1], 2) - 0.5) + 7 * (tn(i / 7 + wo[1], j / 7, 3) - 0.5)) / L;
+    F[n * 5 + 1] = 3 * (j + 22 * (tn(i / 26 + wo[1], j / 26 + wo[0], 3) - 0.5) + 7 * (tn(i / 7, j / 7 + wo[0], 2) - 0.5)) / L;
+  }
+  WASHES.forEach(({ from, met, brush, areas }, k) => {
+    // where it goes (a little past its threshold: the shader's soft edge), and when the wash below is dry there
+    let pool = []; for (let n = 0; n < N; n++) if (val[n] < thr[k] + soft[k]) pool.push(n);
+    if (!pool.length) pool = Array.from({ length: N }, (_, n) => n);
+    const req = k ? new Float64Array(N) : null; if (k) for (let n = 0; n < N; n++) req[n] = wets[k - 1][n] + WASHES[k - 1].wet + 0.12;
+    // the areas: nodes close in place and in colour (k-means: fitted on one node in four, then every node joins its nearest)
+    const Z = Math.min(pool.length, areas[0] + Math.floor(rnd() * (areas[1] - areas[0] + 1))), cen = new Float32Array(Z * 5);
+    for (let z = 0; z < Z; z++) { const n = pool[Math.floor(rnd() * pool.length)]; cen.set(F.subarray(n * 5, n * 5 + 5), z * 5); }
+    const closest = n => {
+      let best = 0, bd = Infinity;
+      for (let z = 0; z < Z; z++) { let dd = 0; for (let q = 0; q < 5; q++) { const e = cen[z * 5 + q] - F[n * 5 + q]; dd += e * e; } if (dd < bd) { bd = dd; best = z; } }
+      return best;
+    };
+    let some = pool.filter(n => !(n % gw % 2) && !(Math.floor(n / gw) % 2)); if (some.length < Z) some = pool;
+    for (let it = 0; it < 5; it++) {
+      const sum = new Float64Array(Z * 6);
+      for (const n of some) { const z = closest(n); for (let q = 0; q < 5; q++) sum[z * 6 + q] += F[n * 5 + q]; sum[z * 6 + 5]++; }
+      for (let z = 0; z < Z; z++) if (sum[z * 6 + 5]) for (let q = 0; q < 5; q++) cen[z * 5 + q] = sum[z * 6 + q] / sum[z * 6 + 5];
+    }
+    const area = new Int16Array(N).fill(-1), members = Array.from({ length: Z }, () => []), votes = new Int32Array(Z);
+    for (const n of pool) area[n] = closest(n);
+    // tidy the borders (twice): a node goes with the area most nodes around it (3 × 3) are in. Where two colours blend,
+    // no specks of one area left inside the other (they would wait for their own turn: holes in a laid wash)
+    for (let pass = 0; pass < 2; pass++) {
+      const prev = area.slice();
+      for (const n of pool) {
+        const i = n % gw, j = (n - i) / gw; votes.fill(0);
+        for (let jj = Math.max(0, j - 1); jj <= Math.min(gh - 1, j + 1); jj++) for (let ii = Math.max(0, i - 1); ii <= Math.min(gw - 1, i + 1); ii++) { const z = prev[jj * gw + ii]; if (z >= 0) votes[z]++; }
+        let best = prev[n]; for (let z = 0; z < Z; z++) if (votes[z] > votes[best]) best = z;
+        area[n] = best;
+      }
+    }
+    for (const n of pool) members[area[n]].push(n);
+    // which area first: the first wash in any order; the others start (roughly) where the wash below has dried
+    const order = [...Array(Z).keys()];
+    if (k) {
+      const when = order.map(z => members[z].reduce((s, n) => s + req[n], 0) / Math.max(1, members[z].length) + 0.3 * rnd());
+      order.sort((a, b) => when[a] - when[b]);
+    } else for (let i = Z - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }   // (a real shuffle: a sort with a coin-flip comparator is not the same twice)
+    // the strokes: in each area, bands across it from top to bottom, mostly back and forth. A hand, not a ruler: the bands
+    // overlap more or less, each stroke runs a little askew and bows, presses a little more or less; now and then the brush
+    // goes back over part of what it just laid (a second pass), sometimes a little higher, over the band before.
+    // Times first in the brush's own clock (1 = a stroke across the whole sheet), fitted into seconds below; the pauses
+    // (rest) in seconds, so that they show however fast the brush goes: the hand's rhythm, flurries of strokes and stops
+    const B = Math.max(1.5, brush * L), strokes = []; let clock = 0, rest = 0;
+    for (const z of order) {
+      const mine = members[z]; if (!mine.length) continue;
+      const a = tilt + (rnd() - 0.5) * 0.3, ca = Math.cos(a), sa = Math.sin(a);
+      const U = new Float32Array(mine.length), V = new Float32Array(mine.length); let v0 = Infinity, v1 = -Infinity;
+      mine.forEach((n, q) => { const i = n % gw, j = (n - i) / gw; U[q] = i * ca + j * sa; V[q] = -i * sa + j * ca; v0 = Math.min(v0, V[q]); v1 = Math.max(v1, V[q]); });
+      const vcs = []; for (let v = v0 + 0.4 * B; v <= v1 + 0.4 * B; v += B * (0.55 + 0.4 * rnd())) vcs.push(v);   // band centres (a band is B wide: they always overlap a little)
+      const bands = vcs.map(() => []);
+      for (let q = 0; q < mine.length; q++) {   // a node lies under one band or two
+        let b = 0; while (b < vcs.length && vcs[b] < V[q] - B / 2) b++;
+        for (; b < vcs.length && vcs[b] <= V[q] + B / 2; b++) bands[b].push(U[q]);
+      }
+      let dir = rnd() < 0.5 ? 1 : -1, load = 4 + Math.floor(rnd() * 4);   // load: strokes the brush has paint for
+      const stroke = (vc, u0, u1, dir, again) => {
+        // a hand, not a machine: each stroke at its own pace (pressed and slow, or quick), a little wider or narrower
+        const pace = Math.exp(0.45 * (rnd() + rnd() - 1)), wide = 0.85 + 0.3 * rnd();
+        strokes.push({ z, ca, sa, vc, u0, u1, dir, again, t0: clock, rest, pace, wide, seed: rnd() * 64, drift: (rnd() - 0.5) * 0.12, bow: (rnd() - 0.5) * 0.6 * B });
+        clock += pace * (u1 - u0 + 0.6 * B) / L + 0.02 + 0.05 * rnd();   // the stroke, then the brush lifts
+        // now and then the hand hesitates; every few strokes the brush has run dry and goes back to the palette
+        if (--load > 0) { if (rnd() < 0.1) rest += 0.03 + 0.03 * rnd(); }
+        else { rest += 0.06 + 0.06 * rnd(); load = 4 + Math.floor(rnd() * 4); }
+      };
+      bands.forEach((us, b) => {
+        // along this band, the stretches where the area is: one stroke each (a gap wider than the brush lifts it)
+        const runs = []; for (const u of Float32Array.from(us).sort()) { const r = runs[runs.length - 1]; if (r && u - r[1] <= B) r[1] = u; else runs.push([u, u]); }
+        if (dir < 0) runs.reverse();
+        for (const [u0, u1] of runs) {
+          stroke(vcs[b], u0, u1, dir, false);
+          if (u1 - u0 > B && rnd() < 0.22) {   // back over a stretch of it while it is wet
+            const f0 = 0.6 * rnd(), f1 = Math.min(1, f0 + 0.25 + 0.5 * rnd());
+            stroke(vcs[b] + (rnd() - 0.6) * B, u0 + (u1 - u0) * f0, u0 + (u1 - u0) * f1, rnd() < 0.7 ? -dir : dir, true);
+          }
+        }
+        if (rnd() < 0.85) dir = -dir;   // mostly back and forth; now and then the brush lifts and starts again from the same side
+      });
+      rest += 0.1 + 0.08 * rnd(); load = 4 + Math.floor(rnd() * 4);   // a new area: back to the palette, a look at the painting
+    }
+    // each stroke lays the wash where it passes: across, within half the brush (its sides ragged, its width with the hand's
+    // pressure and its own, its line askew and bowed); along, as the brush gets there. The spots it touches (HN) and when, on the brush's clock (HC)
+    const HN = [], HC = [];
+    for (const st of strokes) {
+      st.h0 = HN.length; const len = st.u1 - st.u0, hu = len / 2 + B, hv = B * 0.85 + Math.abs(st.drift) * len / 2 + Math.abs(st.bow);   // half extents
+      const ci = ((st.u0 + st.u1) / 2) * st.ca - st.vc * st.sa, cj = ((st.u0 + st.u1) / 2) * st.sa + st.vc * st.ca;   // the stroke's centre in the grid
+      const ri = Math.abs(st.ca) * hu + Math.abs(st.sa) * hv, rj = Math.abs(st.sa) * hu + Math.abs(st.ca) * hv;
+      for (let j = Math.max(0, Math.floor(cj - rj)); j <= Math.min(gh - 1, Math.ceil(cj + rj)); j++)
+        for (let i = Math.max(0, Math.floor(ci - ri)); i <= Math.min(gw - 1, Math.ceil(ci + ri)); i++) {
+          const n = j * gw + i; if (area[n] !== st.z) continue;   // the brush stays in its area: it cuts in along the edge of the shape
+          const v = -i * st.sa + j * st.ca; if (Math.abs(v - st.vc) > hv) continue;
+          const u = i * st.ca + j * st.sa, s = st.dir > 0 ? u - st.u0 : st.u1 - u, sl = clamp(s, 0, len);
+          const dv = v - st.vc - st.drift * (sl - len / 2) - st.bow * (1 - (2 * sl / Math.max(len, 1e-3) - 1) ** 2);   // across, from the stroke's own line
+          const rag = tn(s / B * 1.5 + st.seed, st.seed, 1) - 0.5, press = 0.88 + 0.24 * tn(s / B * 0.35 + st.seed, st.seed + 7, 0);
+          const half = B / 2 * (1 + 0.4 * rag) * press * st.wide, past = s - sl;   // the brush's round tip: its ends are half discs
+          if (past * past + dv * dv > half * half) continue;
+          HN.push(n); HC.push(st.t0 + st.pace * Math.max(0, s) / L);
+          if (!k) depth[n] = Math.min(depth[n], Math.sqrt(past * past + dv * dv) / half);
+        }
+      st.h1 = HN.length;
+    }
+    // 3/5, 4/5: the first wash's strokes are narrower (with a drier brush), just enough that the photo shows in that share of the
+    // painting: in the seams between one band and the next, at the strokes' ragged sides, and where no stroke went (the whites)
+    if (!k && open > 0) {
+      const f = Math.min(1, depth.slice().sort()[Math.floor((1 - open) * (N - 1))]);   // how narrow: the share of spots deeper than f is 1 - open
+      for (let n = 0; n < N; n++) gap[n] = depth[n] / Math.max(f, 0.05);
+    }
+    // into seconds, sc s per unit of the clock. Wet-on-dry: a stroke goes on the wash below once it is dry. If most of it would touch
+    // it wet, the brush waits (and so does every later stroke); a corner still wet (the last tenth) takes the colour later, when dry (the clamp below).
+    // t = when the wash first gets to a spot; again = when a second pass went over it (-1: none)
+    const rs = Math.min(1, 0.4 * (met - from) / Math.max(rest, 1e-6));   // the pauses, at most 40% of the wash's time
+    const lay = sc => {
+      const t = new Float64Array(N).fill(Infinity), again = new Float64Array(N).fill(-1); let wait = 0;
+      for (const st of strokes) {
+        const nh = st.h1 - st.h0;
+        if (req && nh) { for (let q = 0; q < nh; q++) need[q] = req[HN[st.h0 + q]] - (from + sc * HC[st.h0 + q] + rs * st.rest); wait = Math.max(wait, need.subarray(0, nh).sort()[Math.floor(0.9 * (nh - 1))]); }
+        for (let q = st.h0; q < st.h1; q++) {
+          const n = HN[q], tt = from + sc * HC[q] + rs * st.rest + wait;
+          if (st.again && t[n] < tt) again[n] = Math.max(again[n], tt); else t[n] = Math.min(t[n], tt);
+        }
+      }
+      return { t, again, wait };
+    };
+    let sc = clock > 0 ? (met - from - rs * rest) / clock : 1, { t, again, wait } = lay(sc);   // the last stroke ends on time…
+    if (wait > 0.05) { sc *= Math.max(0.6, 1 - wait / (met - from)); ({ t, again } = lay(sc)); }   // …or, if the brush had to wait, it goes faster
+    bleed(t, sc);   // what the brush missed fills from the wet around it, as fast as the brush moves
+    if (k) for (let n = 0; n < N; n++) t[n] = Math.max(t[n], req[n]);   // (and bleeding, too, waits for the wash below to dry)
+    const wet = new Float64Array(N);   // when the spot was last wetted (the first pass or a second)
+    for (let n = 0; n < N; n++) {
+      if (again[n] <= t[n]) again[n] = -1;   // (a second pass the clamp overtook is no second pass)
+      wet[n] = Math.max(t[n], again[n]);
+      map[n * 4 + k] = t[n];
+      if (again[n] > 0) map[n * 4 + 3] = 20 * k + again[n];   // alpha: the wash (×20) and when it was gone over again; -1 none
+      else if (!k) map[n * 4 + 3] = -1;
+    }
+    at.push(t); wets.push(wet);
+    let first = Infinity; for (const n of pool) first = Math.min(first, t[n]);
+    start.push(first);
+  });
+  // The shader reads the map a little off each spot (the edge of a wash wanders, up to one node either way), so
+  // `late` = the latest any spot within a node gets each wash, `soon` = the earliest (a 3 × 3 max / min)
+  const spread = (t, sign) => {   // sign 1: max, -1: min
+    const o = new Float64Array(N);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+      let v = t[j * gw + i] * sign;
+      for (let jj = Math.max(0, j - 1); jj <= Math.min(gh - 1, j + 1); jj++) for (let ii = Math.max(0, i - 1); ii <= Math.min(gw - 1, i + 1); ii++) v = Math.max(v, t[jj * gw + ii] * sign);
+      o[j * gw + i] = v * sign;
+    }
+    return o;
+  };
+  const late = at.map(t => spread(t, 1)), soon = at.map(t => spread(t, -1)), lateWet = wets.map(t => spread(t, 1));
+  // a grid read as the GPU reads it (linear, clamped at the edge) at (x, y), px of the analysed photo
+  const read = (t, x, y) => {
+    const fx = clamp(x / w * gw - 0.5, 0, gw - 1), fy = clamp(y / h * gh - 0.5, 0, gh - 1), i = Math.min(Math.floor(fx), gw - 2), j = Math.min(Math.floor(fy), gh - 2), tx = fx - i, ty = fy - j;
+    return (t[j * gw + i] * (1 - tx) + t[j * gw + i + 1] * tx) * (1 - ty) + (t[(j + 1) * gw + i] * (1 - tx) + t[(j + 1) * gw + i + 1] * tx) * ty;
+  };
+  const arrive = (x, y, k, early) => read((early ? soon : late)[k], x, y);   // when wash k has surely reached (x, y), or `early`: may first get there (s)
+  const wetFrom = (x, y, k) => read(lateWet[k], x, y);                       // when it was last wetted there, at the latest (s)
+  const dry = (x, y) => {   // the last wash over this spot is dry: details can go on
+    const L = lum[clamp(Math.floor(y), 0, h - 1) * w + clamp(Math.floor(x), 0, w - 1)];
+    let k = 2; while (k > 0 && L >= thr[k] + soft[k] + 0.06) k--;   // + the shader's soft edge, its wobble, and the photo it reads (a little blurrier than this one)
+    return wetFrom(x, y, k) + WASHES[k].wet + 0.1;                  // + the wash's wandering edge in the shader
+  };
+  let end = 0; for (let k = 0; k < 3; k++) for (let n = 0; n < N; n++) if (!k || val[n] < thr[k] + soft[k]) end = Math.max(end, wets[k][n] + WASHES[k].wet);
+  const shows = (x, y) => read(gap, x, y) > 0.92;   // the photo shows here: no wash (the shader's edge starts at 0.92)
+  return { thr, soft, wet: WASHES.map(W => W.wet), gw, gh, map, gap, start, end, arrive, wetFrom, dry, shows };
+}
+
+
+// ════════════════════════════════════════════════════════════════════════
+//  Strokes: where, which way, how big, which colour, and when each is painted
+// ════════════════════════════════════════════════════════════════════════
+// Per pass (0 masses, 1 forms, 2 details): cell = grid step, keep = only above this edge-energy percentile,
+// len / wid = half length / half width in cells, dur = seconds for a stroke of average length (each one is faster or slower), rad = colour sampling radius (px at 400),
+// tol = how much the colour may change under a stroke before the brush stops (OKLab),
+// group = one gesture repeated side by side (Van Gogh), line = dark contour strokes (Van Gogh), hands = brushes at work at once
+const BRUSHES = {
+  wc:  [null,   // the watercolour masses are washes, laid by the composite shader
+        { cell: 1 / 64, keep: 0.62, len: [0.9, 1.5], wid: [0.28, 0.4], dur: 0.15, rad: 2, tol: 0.09, hands: 6 },
+        { cell: 1 / 128, keep: 0.86, len: [0.8, 1.3], wid: [0.22, 0.3], dur: 0.1, rad: 1, tol: 0.08, hands: 6 }],
+  oil: [{ cell: 1 / 26, keep: 0, len: [0.9, 1.7], wid: [0.34, 0.5], dur: 0.2, rad: 3, tol: 0.1, hands: 8 },
+        { cell: 1 / 56, keep: 0.45, len: [0.9, 1.6], wid: [0.3, 0.42], dur: 0.15, rad: 2, tol: 0.09, hands: 7 },
+        { cell: 1 / 120, keep: 0.8, len: [0.8, 1.3], wid: [0.24, 0.34], dur: 0.1, rad: 1, tol: 0.08, hands: 7 }],
+  vg:  [{ cell: 1 / 34, keep: 0, len: [0.42, 0.55], wid: [0.11, 0.14], dur: 0.11, rad: 3, tol: 0.12, group: 4, hands: 10 },
+        { cell: 1 / 64, keep: 0.2, len: [0.42, 0.55], wid: [0.11, 0.14], dur: 0.09, rad: 2, tol: 0.09, group: 3, hands: 9 },
+        { cell: 1 / 110, keep: 0.95, len: [1.4, 2.2], wid: [0.12, 0.16], dur: 0.16, rad: 1, line: true, hands: 4 }],
+};
+const PRUSSIAN = [0.08, 0.2, 0.36];
+
+// off: this painting's shift in the noise (the shaders get the same); wash: the watercolour washes (null for oil);
+// open: the share of the painting where the photo is left showing between the strokes (0: all painted, 5/5)
+function buildStrokes(src, F, pal, medium, vg, seed, off, wash, open) {
+  const oil = medium === 'oil', { w, h } = F.fine, long = Math.max(w, h), d = src.data, rnd = mulberry(seed), K = pal.length;
+  const at = (x, y) => clamp(Math.floor(y), 0, h - 1) * w + clamp(Math.floor(x), 0, w - 1);
+  const energy = (f, i) => f.xx[i] + f.yy[i];
+  const pctOf = f => { f.sorted ??= Float32Array.from({ length: w * h }, (_, i) => energy(f, i)).sort(); return q => f.sorted[Math.floor(q * (f.sorted.length - 1))]; };   // sorted once per photo
+  const pct = pctOf(F.fine), eFine = pct(0.6) + 1e-6, eBig = pctOf(F.big)(0.6) + 1e-6;
+  // the edge direction at a pixel, and how much to trust it (coherent and strong)
+  const edgeAt = (f, i) => {
+    const dx = f.xx[i] - f.yy[i], dy = 2 * f.xy[i], en = energy(f, i);
+    return [0.5 * Math.atan2(dy, dx) + Math.PI / 2, Math.hypot(dx, dy) / (en + 1e-8) * smooth(0, f === F.big ? eBig : eFine, en)];
+  };
+  const flow = (x, y) => (tn(x / long * 2.2 + off[0], y / long * 2.2 + off[1]) - 0.5) * Math.PI * 1.2;   // a calm, wide flow where nothing guides the brush
+  const formAng = f => (x, y) => { const [ea, wt] = edgeAt(f, at(x, y)); return blendAng(flow(x, y), ea, wt); };
+  // Van Gogh: strokes circle the light (contour lines of a very blurred photo) and curl where the photo is flat
+  let swirl = null;
+  if (vg) {
+    const glow = Float32Array.from({ length: w * h }, (_, i) => (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) / 255);
+    for (let p = 0; p < 3; p++) { boxBlur(glow, w, h, 12, true); boxBlur(glow, w, h, 12, false); }
+    const lum = (x, y) => glow[at(x, y)];
+    swirl = (x, y) => {
+      const gx = lum(x + 4, y) - lum(x - 4, y), gy = lum(x, y + 4) - lum(x, y - 4);
+      const curl = tn(x / long * 3.5 + off[1], y / long * 3.5 + off[0], 1) * Math.PI * 2;
+      const [ea, wt] = edgeAt(F.fine, at(x, y));
+      return blendAng(blendAng(curl, Math.atan2(gy, gx) + Math.PI / 2, smooth(0.003, 0.03, Math.hypot(gx, gy))), ea, wt * 0.6);
+    };
+  }
+  // a stroke bends with the field: half the turn between its two ends
+  const bendOf = (angFn, x, y, a, hlPx) => {
+    let da = angFn(x + Math.cos(a) * hlPx, y + Math.sin(a) * hlPx) - angFn(x - Math.cos(a) * hlPx, y - Math.sin(a) * hlPx);
+    da -= Math.PI * Math.round(da / Math.PI);   // lines have no direction: compare modulo π
+    return clamp(da * 0.5, -0.6, 0.6);
+  };
+  const avg = (cx, cy, r) => {   // colour of the photo under the brush, averaged over the brush size
+    cx = Math.floor(cx); cy = Math.floor(cy);
+    let a = [0, 0, 0], n = 0;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      const i = at(x, y) * 4; a[0] += d[i]; a[1] += d[i + 1]; a[2] += d[i + 2]; n++;
+    }
+    return a.map(v => v / n / 255);
+  };
+  // the photo in OKLab, slightly softened, once per photo: to feel where one colour ends and the next begins
+  if (!F.lab) {
+    F.lab = [0, 1, 2].map(() => new Float32Array(w * h));
+    for (let i = 0; i < w * h; i++) { const lb = oklab(d[i * 4] / 255, d[i * 4 + 1] / 255, d[i * 4 + 2] / 255); F.lab[0][i] = lb[0]; F.lab[1][i] = lb[1]; F.lab[2][i] = lb[2]; }
+    F.lab.forEach(ch => { boxBlur(ch, w, h, 1, true); boxBlur(ch, w, h, 1, false); });
+  }
+  // how far the brush can travel from (x, y) along a before the colour changes: it never drags one shape's paint into the next
+  const reach = (x, y, a, len, lab0, tol) => {
+    const st = Math.max(1, len / 10), c = Math.cos(a), sn = Math.sin(a), [L, A, B] = F.lab;
+    for (let r = st; r <= len; r += st) {
+      const i = at(x + c * r, y + sn * r);
+      if (Math.hypot(L[i] - lab0[0], A[i] - lab0[1], B[i] - lab0[2]) > tol) return r - st;
+    }
+    return len;
+  };
+  const nearest = c => { const lb = oklab(...c); let k = 0, bd = 1e9; pal.forEach((p, q) => { const dd = (p.lab[0] - lb[0]) ** 2 + (p.lab[1] - lb[1]) ** 2 + (p.lab[2] - lb[2]) ** 2; if (dd < bd) { bd = dd; k = q; } }); return k; };
+  // the painting's loose edge: strokes start only inside it (looseEdge() in the shaders, same noise)
+  const inBorder = (x, y, m = 0.003) => Math.min(x, w - x, y, h - y) / long
+    + 0.02 * (tn(x / long * 5 + off[0], y / long * 5 + off[1], 0) * 2 - 1) + 0.007 * (tn(x / long * 22 + off[0], y / long * 22 + off[1], 1) * 2 - 1) > m;
+  // the hand's mood: neighbouring strokes drift off the ideal direction together, a little differently every time
+  const mood = (x, y) => (tn(x / long * 6 + off[1], y / long * 6 + off[0], 2) - 0.5) * 0.5;
+  // paint as mixed on the palette: pulled toward the colour's pigment, a little varied by hand
+  const paint = (c, pc, s) => {
+    const pull = vg ? 0.3 : oil ? 0.22 : 0;
+    const hsv = rgb2hsv(c.map((v, i) => v + (pc[i] - v) * pull));
+    hsv[0] = (hsv[0] + (rnd() - 0.5) * (vg ? 0.07 : oil ? 0.055 : 0.035) + (vg ? (s % 2 ? 0.018 : -0.018) : 0) + 1) % 1;   // Van Gogh: warm and cool side by side
+    hsv[1] = clamp(hsv[1] * (0.86 + 0.28 * rnd()), 0, 1);
+    hsv[2] *= 0.92 + 0.14 * rnd();
+    if (vg) { hsv[1] = Math.min(1, hsv[1] * 1.3 + 0.04); hsv[2] = Math.min(1, hsv[2] * 1.04); }   // he pushed colour beyond what the eye sees
+    const m = hsv2rgb(hsv);
+    return oil ? m : m.map(v => v ** (vg ? 1 : 1.3));   // watercolour strokes are darker accents glazed over the washes (Van Gogh: the colour itself, over light washes)
+  };
+  const lit = pal.map(() => Infinity);   // when each colour's masses start (the chart lifts it then)
+  // Local order: a coarse grid remembers, for each spot, when the paint already there is finished.
+  // A later stroke never starts before the paint beneath it is down (watercolour: before the washes there are dry),
+  // so the passes overlap in time (one corner is refined while another is still being blocked in) and still lie in the right order
+  const GC = long / 32, GW = Math.ceil(w / GC), GH = Math.ceil(h / GC), done = new Float32Array(GW * GH);
+  const cells = (x, y, r, fn) => {   // past the photo's edge (the loose border) a stroke counts in the edge cells
+    const ci = v => clamp(Math.floor(v / GC), 0, GW - 1), cj = v => clamp(Math.floor(v / GC), 0, GH - 1);
+    for (let j = cj(y - r); j <= cj(y + r); j++) for (let i = ci(x - r); i <= ci(x + r); i++) fn(j * GW + i);
+  };
+  // watercolour: a cell is ready once the last wash over any pixel of it is dry
+  if (wash) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = Math.floor(y / GC) * GW + Math.floor(x / GC); done[c] = Math.max(done[c], wash.dry(x, y)); }
+  const below = (x, y, r) => { let m = 0; cells(x, y, r, c => { m = Math.max(m, done[c]); }); return m; };
+  const reachOf = (hl, hw) => (1.1 * hl + hw) * long;   // how far a stroke's paint reaches from its centre (ragged ends included)
+  // Bare canvas (oil): how much of the photo still shows through the paint, on a grid of BG px. A stroke counts as the stroke
+  // shader draws it on average (its ragged ends and edges as long as wide as they mostly are), its dry tail at its thinnest
+  // and its own paint load (checked against the GPU: the same share of bare canvas, within a point)
+  const BG = 2, BW = Math.ceil(w / BG), BH = Math.ceil(h / BG), fract = v => v - Math.floor(v);
+  const cover = (bare, st, inn) => {   // → how many spots inside the painting (inn) it closes
+    const cx = st[0] * w, cy = st[1] * h, c = Math.cos(st[2]), s = Math.sin(st[2]), hx = st[4] * long, hy = st[5] * long, b = st[15];
+    const trail = fract(st[11] * 53.7), load = 0.8 + 0.19 * fract(st[11] * 91.7), R = reachOf(st[4], st[5]), sag = 0.5 * Math.abs(b) * hx;   // sag: how far the arc bows
+    let shut = 0;
+    for (let j = Math.max(0, Math.floor((cy - R) / BG)); j <= Math.min(BH - 1, Math.floor((cy + R) / BG)); j++)
+      for (let i = Math.max(0, Math.floor((cx - R) / BG)); i <= Math.min(BW - 1, Math.floor((cx + R) / BG)); i++) {
+        const px = (i + 0.5) * BG - cx, py = (j + 0.5) * BG - cy, qx = c * px + s * py, qy = -s * px + c * py;   // in the stroke's frame
+        if (Math.abs(qx) > hx + hy || Math.abs(qy) > hy + sag) continue;   // (surely outside: no trigonometry)
+        let lx = qx / hx, ly = qy / hy;
+        if (Math.abs(b) > 1e-3) {   // a bent stroke: its spine is an arc of radius hx / |b| around (0, hx / b)
+          const r = hx / b, dy = r - qy;
+          lx = Math.atan2(qx * Math.sign(b), dy * Math.sign(b)) / b; ly = (Math.abs(r) - Math.hypot(qx, dy)) * Math.sign(b) / hy;
+        }
+        const u = lx / 0.94, n = j * BW + i, was = bare[n]; if (u ** 4 + Math.abs(ly) ** 2.4 > 1) continue;
+        bare[n] *= 1 - load * (1 - (0.15 + 0.4 * trail) * smooth(0.6 - 0.8 * trail, 1, u));
+        if (inn[n] && was > 0.5 && bare[n] <= 0.5) shut++;
+      }
+    return shut;
+  };
+  const out = [];
+  let left = null;   // (oil, 3/5 and 4/5) left bare by the masses: the photo shows there, forms and details leave it alone
+  (vg ? BRUSHES.vg : BRUSHES[medium]).forEach((P, pass) => {
+    if (!P) return;
+    const cs = P.cell * long, nx = Math.ceil(w / cs), ny = Math.ceil(h / cs), keepE = P.keep ? pct(P.keep) : -1;
+    const angFn = vg ? swirl : formAng(pass ? F.fine : F.big);
+    const mine = [], loads = new Map();   // this pass's strokes (they mark the grid once the pass is planned), and its brush loads
+    const pc = [3, 4, 5][pass] * cs;     // a load covers a patch of a few cells (details: a few more, they are small)
+    // one gesture around (cx, cy), into its brush load; fill: it goes back over a bare spot, so that spot stays inside it
+    const gesture = (cx, cy, fill) => {
+      // direction: contours lie on the edge; plain oil crosses its strokes in two families where nothing guides the brush
+      let ang = P.line ? edgeAt(F.fine, at(cx, cy))[0] : angFn(cx, cy) + mood(cx, cy);
+      if (oil && !vg && !pass) ang += (1 - edgeAt(F.big, at(cx, cy))[1]) * ((rnd() < 0.5 ? 0 : 1.05) + (rnd() - 0.5) * 0.4);
+      const base = avg(cx, cy, P.rad), k = nearest(base);
+      const n = P.group ? (P.group - 1 + Math.floor(rnd() * 3)) | (fill ? 1 : 0) : 1;   // (a group over a bare spot has a stroke in its middle)
+      const r0 = rnd(), lf = r0 < 0.1 ? 1.5 + 0.5 * rnd() : r0 < 0.25 ? 0.45 + 0.2 * rnd() : 0.9 + 0.2 * rnd();   // now and then a long sweep or a short dab
+      let hl0 = lf * P.cell * (P.len[0] + (P.len[1] - P.len[0]) * rnd()), sx = cx, sy = cy;
+      let hw0 = (0.85 + 0.3 * rnd()) * P.cell * (P.wid[0] + (P.wid[1] - P.wid[0]) * rnd());
+      if (!P.line) {   // the stroke stays inside its shape: shorter, and shifted, where the colour changes
+        const lab0 = oklab(...base), L0 = hl0 * long, fw = reach(cx, cy, ang, L0, lab0, P.tol), bw = reach(cx, cy, ang + Math.PI, L0, lab0, P.tol);
+        const kept = Math.max((fw + bw) / 2, 0.45 * L0) / L0;
+        const shift = (fw - bw) / 2 * (fill ? 0.4 : 1);
+        sx = cx + Math.cos(ang) * shift; sy = cy + Math.sin(ang) * shift;
+        // and it is no wider than its shape: a narrow shape gets a narrower brush (never below about half)
+        const W0 = hw0 * long, sd = Math.min(reach(sx, sy, ang + Math.PI / 2, W0, lab0, P.tol), reach(sx, sy, ang - Math.PI / 2, W0, lab0, P.tol));
+        hl0 *= kept; hw0 *= Math.min(Math.max(0.6, Math.sqrt(kept)), Math.max(0.55, sd / W0));   // a short touch is made with a smaller brush: still a stroke, not a blob
+      }
+      const bend = bendOf(P.line ? formAng(F.fine) : angFn, sx, sy, ang, hl0 * long) * 0.8 + (rnd() - 0.5) * 0.45;
+      const gap = 1.9 + 0.4 * rnd(), lag = 0.03 + 0.05 * rnd();
+      // how long it takes: a longer stroke takes longer, and each has its own speed (pressed and slow, or flicked; now and then a slow drag)
+      const dur = P.dur * clamp((hl0 / (P.cell * (P.len[0] + P.len[1]) / 2)) ** 0.6 * Math.exp(1.25 * (rnd() + rnd() - 1)) * (rnd() < 0.06 ? 1.6 : 1), 0.3, 3.4);
+      // which brush load it belongs to: its colour, and the patch it falls in (the patches' edges wander)
+      const wob = (tn(cx / pc * 0.7 + off[1], cy / pc * 0.7 + off[0], 2) - 0.5) * pc, key = k + ',' + Math.floor((cx + wob) / pc) + ',' + Math.floor((cy - wob) / pc);
+      if (!loads.has(key)) loads.set(key, []);
+      // the gesture: its strokes' times count from its own start (st[6]), set once the load has its moment
+      const item = { k, sx, sy, R: reachOf(1.4 * hl0, hw0 * (1.15 + (n - 1) / 2 * gap)), len: 0, st: [] };   // R: around where it is actually drawn (shifted, longer by chance, slid, side by side)
+      loads.get(key).push(item);
+      for (let s = 0; s < n; s++) {   // one stroke, or a group: the same gesture repeated side by side
+        const side = (s - (n - 1) / 2) * hw0 * long * gap, slide = n > 1 ? (rnd() - 0.5) * hl0 * long * 0.5 : 0;
+        const x = sx - Math.sin(ang) * side + Math.cos(ang) * slide, y = sy + Math.cos(ang) * side + Math.sin(ang) * slide;
+        const room = (Math.min(x, w - x, y, h - y) + 0.015 * long) / long;   // near the edge a stroke stays short
+        const hl = Math.min(hl0 * (0.85 + 0.3 * rnd()), Math.max(room, hl0 * 0.35)), hw = hw0 * (0.88 + 0.24 * rnd()), a = ang + (rnd() - 0.5) * 0.3;
+        // the brush starts with its own paint and picks up the colour already there toward the end
+        let col = paint(n > 1 ? avg(x, y, P.rad) : base, pal[k].rgb, s);
+        let tail = paint(avg(x + Math.cos(a) * hl * long, y + Math.sin(a) * hl * long, P.rad), pal[k].rgb, s);
+        if (rnd() < 0.12) { const o = pal[Math.floor(rnd() * K)].rgb; tail = tail.map((v, i) => v + (o[i] - v) * 0.35); }   // a brush not quite clean
+        if (P.line) col = tail = PRUSSIAN;   // his Prussian-blue contour
+        const d1 = dur * (0.85 + 0.3 * rnd());
+        item.st.push([x / w, y / h, a, pass, hl, hw, s * lag, d1, ...col, rnd(), ...tail, bend]);
+        item.len = Math.max(item.len, s * lag + d1);
+      }
+      return item;
+    };
+    for (let j = -1; j <= ny; j++) for (let i = -1; i <= nx; i++) {
+      const cx = (i - 0.15 + 1.3 * rnd()) * cs, cy = (j - 0.15 + 1.3 * rnd()) * cs;   // not a grid: cells overlap a little
+      if (!inBorder(cx, cy) || energy(F.fine, at(cx, cy)) <= keepE) continue;
+      if (oil && !pass && open > 0.3 && rnd() < 0.45) continue;   // 3/5: the masses leave out a gesture now and then
+      if (left && left(cx, cy)) continue;                          // forms and details: only where there is paint
+      if (P.line && edgeAt(F.fine, at(cx, cy))[1] < 0.55) continue;   // contours only where the edge is clean: an outline, not a texture
+      gesture(cx, cy, false);
+    }
+    // Oil: the masses hide the whole photo (it is only the drawing on the canvas). The painter looks for canvas still bare
+    // between the strokes and goes back over it with the same brush, spot by spot (the biggest holes first) until none is left,
+    // or (3/5, 4/5) until only the share of the photo meant to show is left: the small gaps between the strokes.
+    // A hole is bare over a few px around it; a thin line between two strokes stays (the lay-in shows there: the composite)
+    if (oil && !pass) {
+      const bare = new Float32Array(BW * BH).fill(1), inn = new Uint8Array(BW * BH);   // inn: the spot is inside the painting's loose edge
+      let all = 0, bareN = 0;   // spots inside the painting, and how many of them are still bare
+      const aim = open && open + 0.05;   // (forms and details still close the edges of the gaps a little: the masses leave a little more)
+      for (let n = 0; n < inn.length; n++) all += inn[n] = inBorder((n % BW + 0.5) * BG, (Math.floor(n / BW) + 0.5) * BG, 0) ? 1 : 0;
+      const hole = n => { const i = n % BW, j = (n - i) / BW; let m = 0;
+        for (let jj = j - 1; jj <= j + 1; jj++) for (let ii = i - 1; ii <= i + 1; ii++) m += bare[clamp(jj, 0, BH - 1) * BW + clamp(ii, 0, BW - 1)];
+        return m / 9 > 0.5; };
+      for (const items of loads.values()) for (const it of items) for (const st of it.st) cover(bare, st, inn);
+      for (let n = 0; n < inn.length; n++) bareN += inn[n] && bare[n] > 0.5 ? 1 : 0;
+      for (let round = 0; round < 2 && bareN > aim * all; round++) {   // (a second look for the few spots a gesture missed)
+        // the biggest holes first, each gesture in the middle of one (how bare 5×5 nodes around it are, a little shuffled)
+        const gaps = [], deep = new Float32Array(bare.length);
+        for (let n = 0; n < bare.length; n++) {
+          if (bare[n] <= 0.5 || !inn[n] || !hole(n)) continue;
+          const i = n % BW, j = (n - i) / BW; let m = 0;
+          for (let jj = j - 2; jj <= j + 2; jj++) for (let ii = i - 2; ii <= i + 2; ii++) m += bare[clamp(jj, 0, BH - 1) * BW + clamp(ii, 0, BW - 1)];
+          deep[n] = m / 25 + 0.08 * rnd(); gaps.push(n);
+        }
+        gaps.sort((a, b) => deep[b] - deep[a]);
+        for (const n of gaps) {
+          if (bareN <= aim * all) break;   // as much photo left showing as was asked
+          if (hole(n)) for (const st of gesture((n % BW + 0.5) * BG, (Math.floor(n / BW) + 0.5) * BG, true).st) bareN -= cover(bare, st, inn);
+        }
+      }
+      if (open > 0) left = (x, y) => hole(clamp(Math.floor(y / BG), 0, BH - 1) * BW + clamp(Math.floor(x / BG), 0, BW - 1));
+    }
+    // The painter's hands: a few at work at once, each in its own corner of the painting, as in a sped-up film of a painter.
+    // A hand lays a brush load (one colour, a few gestures in a row across a patch, each one starting as the last is still
+    // being drawn, or a moment after), goes back to the palette, and takes the nearest patch still to do whose paint beneath
+    // is down (masses: of the colour it is laying, in the palette's order). Each stroke keeps its own speed; the hands' pace
+    // is what fits the pass in its window
+    const tempo = [1, 0.7, 0.5][pass];   // forms and details are quicker touches
+    // from one gesture to the next: together, right after, or after a look at the painting
+    const beat = () => { const r = rnd(); return tempo * (r < 0.25 ? 0.015 * rnd() : r < 0.8 ? 0.03 + 0.07 * rnd() : 0.12 + 0.25 * rnd()); };
+    const todo = [];
+    for (const patch of loads.values()) {
+      const th = rnd() * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+      patch.sort((A, B) => (A.sx - B.sx) * c + (A.sy - B.sy) * sn);   // across the patch, the way the hand happens to move
+      // a brush holds paint for a few gestures (Van Gogh's groups: for fewer), then it goes back to the palette
+      for (let i = 0; i < patch.length;) {
+        const items = patch.slice(i, i += P.group ? 2 + Math.floor(rnd() * 3) : 3 + Math.floor(rnd() * 4));
+        let rel = 0, mx = 0, my = 0;   // rel: when each gesture starts in the hand's rhythm; m: the load's middle
+        items.forEach((it, j) => { if (j) rel += beat(); it.rel = rel; mx += it.sx / items.length; my += it.sy / items.length; });
+        todo.push({ k: items[0].k, items, span: rel, mx, my, pause: tempo * (0.2 + 0.35 * rnd()) });   // pause: to the palette after it
+      }
+    }
+    const [a, b] = pass === 0 ? [0, T.masses] : pass === 1 ? [0.5 * T.masses, T.masses + T.refine] : [0.72 * T.masses, T.masses + T.refine + T.details];
+    // Who does what, and when, at pace (seconds of the film per second of the hand's rhythm): the hand that is free first
+    // takes the nearest load that is ready (now and then the second nearest); none is: the one ready first, and it waits
+    const H = P.hands, whim = todo.map(() => rnd()), from = Array.from({ length: H }, () => [a + 0.3 * tempo * rnd(), rnd() * w, rnd() * h]);
+    if (pass || wash) for (const L of todo) for (const it of L.items) it.ready = below(it.sx, it.sy, it.R) + 0.03;   // when the paint beneath it is down
+    const run = pace => {
+      // the earliest a load may start: every gesture of it lands on paint that is down (watercolour: on dry washes)
+      for (const L of todo) { L.rs = pass || wash ? Math.max(...L.items.map(it => it.ready - it.rel * pace)) : a; L.s0 = -1; }
+      const hands = from.map(([t, x, y]) => ({ t, x, y, k: 0 })), rest = todo.slice(), left = pal.map(() => 0);
+      for (const L of todo) left[L.k]++;   // (loads still to do: in all, and of each colour)
+      todo.forEach((_, n) => {
+        let hd = hands[0]; for (const x of hands) if (x.t < hd.t) hd = x;
+        if (!pass) while (!left[hd.k]) hd.k++;   // masses: its colour is done everywhere, on to the next
+        // (masses: nothing of its colour is ready yet, as where a wash is still wet: something ready of another colour)
+        let best = null, bd = Infinity, next = null, nd = Infinity, first = null;
+        for (const any of pass ? [true] : [false, true]) {
+          for (const L of rest) {
+            if (!any && L.k !== hd.k) continue;
+            if (L.rs > hd.t) { if (!any && (!first || L.rs < first.rs)) first = L; continue; }
+            const d = Math.hypot(L.mx - hd.x, L.my - hd.y);
+            if (d < bd) { next = best; nd = bd; best = L; bd = d; } else if (d < nd) { next = L; nd = d; }
+          }
+          if (best) break;
+        }
+        if (!best && pass) first = rest.reduce((f, L) => !f || L.rs < f.rs ? L : f, null);
+        const L = !best ? first : next && whim[n] < 0.3 ? next : best, end = L.items[L.items.length - 1], i = rest.indexOf(L);
+        rest[i] = rest[rest.length - 1]; rest.pop(); left[L.k]--;
+        L.s0 = Math.max(hd.t, L.rs); hd.x = end.sx; hd.y = end.sy; hd.t = L.s0 + (L.span + L.pause) * pace;
+      });
+      return Math.max(...todo.map(L => L.s0 + Math.max(...L.items.map(it => it.rel * pace + it.len))));   // when the last brush lifts
+    };
+    // natural pace if there is time; quicker as the work and the waits on the paint beneath need, but never in a frenzy
+    // (where it would take one, the pass runs a little past its window)
+    const pace0 = Math.min(1, H * (b - a) / todo.reduce((s, L) => s + L.span + L.pause, 0));
+    let pace = pace0, end = run(pace);
+    for (let i = 0; i < 4 && end > b + 0.05 && pace > 0.25 * pace0; i++) end = run(pace = Math.max(0.25 * pace0, pace * (b - a) / (end - a)));
+    for (const L of todo) {
+      for (const it of L.items) for (const st of it.st) { st[6] += L.s0 + it.rel * pace; mine.push(st); }
+      if (!pass) lit[L.k] = Math.min(lit[L.k], L.s0);
+    }
+    mine.forEach(st => { cells(st[0] * w, st[1] * h, reachOf(st[4], st[5]), c => { done[c] = Math.max(done[c], st[6] + st[7]); }); out.push(st); });
+  });
+  if (!oil && !vg) {   // watercolour: a few drops flicked from the loaded brush while the first wash is wet
+    for (let n = 25 + Math.floor(rnd() * 35); n > 0; n--) {
+      const x = rnd() * w, y = rnd() * h, r = 0.003 + 0.006 * rnd() ** 2; if (!inBorder(x, y) || wash.shows(x, y)) continue;   // (on the wet wash, not on the photo)
+      const wet = wash.arrive(x, y, 0) + 0.06, dry = wash.arrive(x, y, 0, true) + 0.5 * wash.wet[0];   // between the wash surely arriving there and the earliest of it nearby drying
+      if (dry < wet + 0.05) continue;   // (on the line where two strokes met far apart in time: no room)
+      const c = avg(x, y, 1), col = paint(c, pal[nearest(c)].rgb, 0);
+      out.push([x / w, y / h, rnd() * Math.PI, 1, r, r * (0.7 + 0.3 * rnd()), wet + rnd() * (dry - wet), 0.05, ...col, rnd(), ...col, 0]);
+    }
+  }
+  let W = x => x;   // the painter's clock (the chart lifts its colours by it too)
+  if (oil && out.length) {   // the painter's breath: flurries, and moments spent looking; the tempo changes every few tenths of a second
+    // (a monotone warp of the clock: every stroke keeps its place in the order, and the painting its length)
+    const end0 = out.reduce((m, s) => Math.max(m, s[6] + s[7]), 0), knots = [[0, 0]];
+    for (let t = 0, v = 0; t < end0;) { const d = 0.35 + 0.5 * rnd(); t += d; v += d * (0.45 + 1.05 * rnd()); knots.push([t, v]); }   // a stretch, and its pace
+    const along = x => { let i = 1; while (i < knots.length - 1 && knots[i][0] < x) i++; const [t0, v0] = knots[i - 1], [t1, v1] = knots[i]; return v0 + (v1 - v0) * (x - t0) / (t1 - t0); };
+    const vEnd = along(end0); W = x => along(x) * end0 / vEnd;
+    for (const st of out) { const a = W(st[6]), b = W(st[6] + st[7]); st[6] = a; st[7] = b - a; }
+  }
+  out.sort((a, b) => a[6] - b[6]);   // painting order = drawing order: later strokes lie on top
+  const end = out.reduce((m, s) => Math.max(m, s[6] + s[7]), wash ? wash.end : 0);   // when the last brush lifts (or the last wash dries)
+  return { data: new Float32Array(out.flat()), t0: out.map(s => s[6]), end, lit: lit.map(W) };
+}
+
+// The colour test, on a card of equal columns: one loaded stroke per colour (plus a lighter second touch),
+// as big as the share of the photo its colour covers
+function swatchStrokes(pal, oil, W, H, seed) {
+  const rnd = mulberry(seed + 5), top = Math.max(...pal.map(c => c.share)), sw = 1 / pal.length, out = [];
+  pal.forEach((c, k) => {
+    const big = 0.45 + 0.55 * Math.sqrt(c.share / top);   // the biggest colour fills its column, the smallest about half
+    // a hand, not a metronome: each colour starts a little early or late, its strokes take their own time
+    const cx = (k + 0.42 + 0.16 * rnd()) * sw, t0 = T.swatchStart + k * T.swatchGap + (k ? (rnd() - 0.5) * 0.12 : 0);
+    const col = oil ? c.rgb : c.rgb.map(v => v ** 1.25);
+    out.push([cx, 0.36 + 0.12 * rnd(), (rnd() - 0.5) * 0.25, 0, sw * big * (0.36 + 0.08 * rnd()), (H / W) * (0.14 + 0.12 * big + 0.05 * rnd()), t0, T.swatchDur * (0.8 + 0.4 * rnd()), ...col, rnd(), ...col, (rnd() - 0.5) * 0.3]);
+    const light = oil ? col.map(v => Math.min(1, v * 1.12)) : col.map(v => 1 - (1 - v) * 0.5);   // diluted / lighter touch
+    out.push([cx + sw * (rnd() - 0.3) * 0.25, 0.62 + 0.12 * rnd(), (rnd() - 0.5) * 0.4, 1, sw * big * (0.18 + 0.08 * rnd()), (H / W) * (0.09 + 0.06 * big + 0.04 * rnd()), t0 + 0.1 + 0.16 * rnd(), T.swatchDur * (0.6 + 0.25 * rnd()), ...light, rnd(), ...light, (rnd() - 0.5) * 0.3]);
+    if (rnd() < 0.35) out.push([cx + sw * (rnd() - 0.5) * 0.5, 0.3 + 0.4 * rnd(), rnd() * Math.PI, 1, sw * big * 0.07, (H / W) * 0.07, t0 + 0.25 + 0.15 * rnd(), 0.15 + 0.1 * rnd(), ...col, rnd(), ...col, 0]);   // sometimes one more dab
+  });
+  out.sort((a, b) => a[6] - b[6]);
+  return { data: new Float32Array(out.flat()), t0: out.map(s => s[6]) };
+}
+
+// A 256² tile of smooth value noise, 4 independent channels: the shaders read noise from it instead of computing it
+function noiseTile(size = 256, cells = 64) {
+  const out = new Uint8Array(size * size * 4), rnd = mulberry(99), step = size / cells;
+  for (let c = 0; c < 4; c++) {
+    const lat = Float32Array.from({ length: cells * cells }, rnd), L = (i, j) => lat[(j % cells) * cells + i % cells];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const gx = x / step, gy = y / step, ix = Math.floor(gx), iy = Math.floor(gy);
+      let fx = gx - ix, fy = gy - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const v = L(ix, iy) * (1 - fx) * (1 - fy) + L(ix + 1, iy) * fx * (1 - fy) + L(ix, iy + 1) * (1 - fx) * fy + L(ix + 1, iy + 1) * fx * fy;
+      out[(y * size + x) * 4 + c] = Math.round(v * 255);
+    }
+  }
+  return out;
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  WebGL2 painter. One canvas covers the page: strokes are instanced, bendable strips drawn into
+//  an offscreen sheet (colour + paint height); one composite pass draws the paper or canvas,
+//  the watercolour washes, and lights the paint.
+// ════════════════════════════════════════════════════════════════════════
+const NOISE = `
+uniform sampler2D uN;
+uniform vec2 uSeed;   // this painting's shift in the noise: a new sheet, a new edge, every time
+float vn(vec2 p){ return texture(uN, p/64.).r; }    // smooth noise, one feature per unit
+float vn2(vec2 p){ return texture(uN, p/64.).g; }
+float vn3(vec2 p){ return texture(uN, p/64.).b; }
+float fbm(vec2 p){ return .55*vn(p) + .3*vn2(p*2.03 + 5.2) + .15*vn3(p*4.1 + 1.7); }
+// the painting's loose edge: distance to its rectangle (fraction of the long side) plus a wandering offset; > 0 inside
+float looseEdge(vec2 q, vec2 size){
+  float L = max(size.x, size.y); vec2 gr = q/L;
+  return min(min(q.x, size.x - q.x), min(q.y, size.y - q.y))/L + .02*(vn(gr*5. + uSeed)*2. - 1.) + .007*(vn2(gr*22. + uSeed)*2. - 1.);
+}`;
+
+const SEG = 8;   // a stroke is a strip of 8 segments, so it can bend
+const STROKE_VS = `#version 300 es
+layout(location=0) in vec2 aCorner;   // x: -1..1 along the stroke, y: -1 / 1 across
+layout(location=1) in vec4 aA;        // x, y (0..1 in its rectangle, y down), angle, pass
+layout(location=2) in vec4 aB;        // half length, half width (fraction of the rectangle's long side), start, duration
+layout(location=3) in vec4 aC;        // rgb, seed
+layout(location=4) in vec4 aD;        // rgb at the tail, bend (radians from the middle to an end)
+uniform vec2 uRes; uniform vec4 uRect; uniform float uUnit, uTime;
+out vec2 vL, vQ; out vec3 vCol, vCol2; out float vSeed, vGrow, vWid, vPass;
+void main(){
+  float g = clamp((uTime - aB.z)/aB.w, 0., 1.), m = fract(aC.a*71.3);
+  // how the hand moves along it, each stroke its own way: flicked (off fast, slowing as it lifts), pressed and dragged
+  // (lands slowly, sweeps, slows to lift) or swept (gathers speed and lifts sharply)
+  float flick = 1. - pow(1. - g, 1.4 + 1.8*fract(aC.a*37.13)), drag = g*g*(3. - 2.*g), swept = pow(g, 1.3 + .5*fract(aC.a*13.7));
+  vGrow = m < .45 ? flick : m < .8 ? drag : swept;
+  vec2 hs = aB.xy*uUnit;
+  vL = aCorner*vec2(1.3, 1.5);                // room for ragged ends and wobble
+  float b = aD.w, t = b*vL.x;                 // the spine is an arc: its direction turns by b over a half length
+  vec2 spine = abs(b) < 1e-3 ? vec2(vL.x, 0.) : vec2(sin(t), 1. - cos(t))/b;
+  vec2 d = spine*hs.x + vec2(-sin(t), cos(t))*vL.y*hs.y;
+  float c = cos(aA.z), s = sin(aA.z);
+  vec2 p = uRect.xy + aA.xy*uRect.zw + vec2(c*d.x - s*d.y, s*d.x + c*d.y);
+  gl_Position = vec4(p.x/uRes.x*2. - 1., 1. - p.y/uRes.y*2., 0., 1.);
+  vQ = p - uRect.xy;
+  vCol = aC.rgb; vCol2 = aD.rgb; vSeed = aC.a; vWid = hs.y; vPass = aA.w;
+}`;
+
+const STROKE_FS = `#version 300 es
+precision highp float;
+in vec2 vL, vQ; in vec3 vCol, vCol2; in float vSeed, vGrow, vWid, vPass;
+uniform int uOil, uVg, uClip;
+uniform vec4 uRect;
+layout(location=0) out vec4 oCol;
+layout(location=1) out vec4 oH;
+${NOISE}
+void main(){
+  bool oil = uOil == 1; float rr = vSeed;
+  // the hand's pressure wavers a little along the stroke (±6%): a touch wider and more loaded where it presses
+  float press = 1. + .12*(vn(vec2(vL.x*1.3 + rr*23., rr*11.)) - .5), v = vL.y/press;
+  float trail = fract(rr*53.7);   // its trail: some strokes carry their paint to the end, others run dry early in long streaks
+  // every bristle runs a little longer or shorter → ragged ends
+  float bn = vn(vec2(v*(oil ? 9. : 5.) + rr*50., rr*9.));
+  float u = vL.x/(0.80 + 0.28*bn);
+  // the stroke exists only behind the travelling brush head
+  float head = -1. + 2.25*vGrow;
+  float travel = 1. - smoothstep(head - 0.18, head, u);
+  float wob = 0.14*(vn(vec2(u*3. + rr*20., rr*7.)) - 0.5);
+  float e = pow(abs(u), 4.) + pow(max(abs(v) + wob, 0.), 2.4);
+  if (!oil && vPass < .5 && uVg == 0) e += 0.38*(vn(vL*vec2(2.2, 3.6) + rr*40.) - 0.5);   // wet-in-wet: ragged, blooming edges
+  float aa = oil ? 2.2/vWid : (uVg == 1 ? 0.04 : 0.12) + 2.2/vWid;
+  float shape = (1. - smoothstep(1. - aa, 1. + aa, e))*travel;
+  if (uClip == 1) shape *= smoothstep(-.004, .004, looseEdge(vQ, uRect.zw));   // watercolour: the brush stops where the sheet's wash stops
+  if (shape < 0.003) discard;
+  vec3 base = mix(vCol, vCol2, .65*smoothstep(-.3, 1., u));   // the colour drifts toward what the brush picked up
+  float st = vn(vec2(v*(oil ? 14. : 8.) + rr*31., u*0.7 + rr*3.));   // bristle streaks
+  if (oil) {
+    float dry = smoothstep(0.1, 1.0, u*0.5 + 0.5);   // the paint runs out toward the end of the stroke
+    float cov = mix(1., smoothstep(dry*0.75, dry*0.75 + 0.12, st), mix(.15, .55, trail)*smoothstep(mix(.6, -.2, trail), 1., u));
+    float a = min(1., shape*cov*(.8 + .19*fract(rr*91.7))*press);   // each stroke carries its own load of paint
+    vec3 col = base*(0.92 + 0.14*st);
+    float h = shape*(0.55 + 0.45*st)*(1.15 - 0.35*u)*(uVg == 1 ? 1.4 : 1.)   // thicker where the loaded brush landed,
+            *(.7 + .6*dot(base, vec3(.3, .59, .11)))*press;                // and thick lights over thin darks; thicker where pressed
+    oCol = vec4(col*a, a); oH = vec4(h*a, 0., 0., a);     // premultiplied, painted over what is below
+  } else {
+    float tail = mix(1., smoothstep(0.35, 0.65, vn(vL*vec2(1.5, 6.) + rr*17.)), mix(.3, .7, trail)*smoothstep(mix(.75, .1, trail), 1., u));   // dry brush only at the tail
+    float a = shape*tail*(vPass < .5 ? (uVg == 1 ? 0.5 : 0.55) : vPass < 1.5 ? 0.4 : 0.34)*(.8 + .35*fract(rr*91.7))*press;   // and its own load
+    vec3 tr = base*(0.95 + 0.1*vn(vL*1.3 + rr*10.));                         // pigment settles unevenly
+    tr *= 1. - (0.06 + 0.1*rr)*smoothstep(0.65, 1.05, e);                    // and pools at the rim as it dries
+    oCol = vec4(mix(vec3(1.), tr, a), a); oH = vec4(1.);   // a transparent glaze: multiplied into the sheet
+  }
+}`;
+
+const FULL_VS = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p*2. - 1., 0., 1.); }`;
+
+const COMP_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uPaint, uHeight, uPhoto, uAbs;
+uniform vec2 uRes; uniform vec4 uRect;   // the painting's rectangle, device px, y down
+uniform int uOil, uVg;
+uniform float uUnder, uFinish, uDpr, uTime, uWashGain, uFull;   // uFull: all painted (5/5)
+uniform sampler2D uArr;                   // watercolour: when each wash reaches each spot (s), washes 0, 1, 2 in r, g, b
+uniform sampler2D uGap;                   // watercolour 3/5, 4/5: over 1 where the first wash leaves the photo showing
+uniform float uWashThr[3], uWashSoft[3], uWashWet[3];   // value threshold, bleeding edge, how long it stays wet (s)
+out vec4 o;
+${NOISE}
+const vec3 PAPER = vec3(.972, .962, .938);
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y), g = px/uDpr + uSeed*37.;   // g: CSS px, so textures keep their size on any screen
+  vec2 uv = gl_FragCoord.xy/uRes, q = px - uRect.xy, r = q/uRect.zw;
+  float inside = smoothstep(-.003, .003, looseEdge(q, uRect.zw));
+  vec4 P = texture(uPaint, uv);
+  vec3 photo = texture(uPhoto, r).rgb;    // the photo itself, in its own colours (mirrored past its edge, where the loose edge strays out)
+  float shown = uUnder*inside;            // laid on the support inside the painting's loose edge
+  vec3 col;
+  if (uOil == 0) {
+    // cold-pressed cotton paper: its tooth catches a light from the upper left
+    float t0 = fbm(g/2.6), t1 = fbm((g - 1.2)/2.6);
+    vec3 paper = PAPER*(.975 + .03*t0 + .015*vn2(g/18.))*(1. + .12*(t0 - t1));
+    // the washes read the simplified photo; their edges wander with the paper
+    vec2 wob = .0035*(vec2(vn(g/7.), vn2(g/7. + 4.)) - .5);
+    vec3 A = textureLod(uAbs, r + wob, 1.).rgb, Aw = textureLod(uAbs, r + wob, 2.).rgb;   // Aw: the broad colour the first wet wash sees
+    float lv = dot(textureLod(uPhoto, r + 2.*wob, 3.2).rgb, vec3(.3, .59, .11));   // the shapes of the washes: the photo's values, softened
+    vec3 D = -log(clamp(A/PAPER, .03, 1.)), Dw = -log(clamp(Aw/PAPER, .03, 1.));   // how much pigment each colour needs
+    float m[3], msum = 0.;
+    for (int k = 0; k < 3; k++) {   // where wash k goes: wherever the photo is darker than its threshold
+      float fk = float(k), thr = uWashThr[k] + (k == 0 ? .02 : .06)*(.6*vn(g/30. + fk*7.3) + .4*vn2(g/8. + fk*3.1) - .5);
+      m[k] = 1. - smoothstep(thr - uWashSoft[k], thr + uWashSoft[k], lv);   // (edge0 < edge1: reversed edges are undefined in GLSL)
+      msum += m[k];
+    }
+    // the edge of each wash wanders with the water and the paper: the map is read up to one node off the spot (the planner allows for it)
+    vec2 ts = 1./vec2(textureSize(uArr, 0));
+    vec2 tq = r/ts;   // (in nodes of the grid: the wobble breaks up its steps whatever the size on screen)
+    vec2 ra = r + ts*(2.*vec2(.5*vn(tq/4. + 3.1) + .5*vn2(tq/1.3 + 1.7), .5*vn(tq/4. + 8.9) + .5*vn2(tq/1.3 + 5.3)) - 1.);
+    vec3 dens = vec3(0.), when = texture(uArr, ra).rgb; float rep = 0., wetAny = 0.;
+    // where one stroke met another laid long before (more than a few tenths of a second apart), the first edge had dried: a lap mark
+    vec3 jump = max(abs(texture(uArr, ra + vec2(ts.x, 0.)).rgb - texture(uArr, ra - vec2(ts.x, 0.)).rgb),
+                    abs(texture(uArr, ra + vec2(0., ts.y)).rgb - texture(uArr, ra - vec2(0., ts.y)).rgb));
+    // where the brush went back over a spot while it was wet: a little more pigment, and wet again for a while.
+    // Alpha = 20 × the wash + when (-1: never); read node by node, weighed as the linear filter would (a mix of two would mean nothing)
+    vec3 again = vec3(0.), againWet = vec3(0.);
+    ivec2 tmax = textureSize(uArr, 0) - 1; vec2 tf = ra/ts - .5, fw = fract(tf);
+    for (int c = 0; c < 4; c++) {
+      ivec2 o = ivec2(c & 1, c >> 1);
+      float a = texelFetch(uArr, clamp(ivec2(floor(tf)) + o, ivec2(0), tmax), 0).a;
+      if (a < 0.) continue;
+      float kk = floor(a/20.), on = smoothstep(-.03, .03, uTime - (a - 20.*kk));
+      vec3 wk = vec3(equal(vec3(kk), vec3(0., 1., 2.)))*mix(1. - fw.x, fw.x, float(o.x))*mix(1. - fw.y, fw.y, float(o.y));
+      again += wk*on; againWet += wk*on*(1. - smoothstep(.06, .5, uTime - (a - 20.*kk)));
+    }
+    for (int k = 0; k < 3; k++) {
+      // each wash: the big brush lays it stroke after stroke, its edge wandering with the paper; then it dries
+      // (the brush crosses the sheet in about a tenth of a second: its front is sharp, a hundredth of jitter at most, or it smokes;
+      // and it fades in over about one node of the grid, however fast it goes there: gk = the time the brush takes over one node)
+      float fk = float(k), arr = when[k] + .012*(vn(g/40. + fk*5.3) - .5) + .006*(vn2(g/7. + fk*2.1) - .5);
+      float gk = clamp(.5*jump[k], .0015, .012), wet = uTime - arr, laid = smoothstep(-1.2*gk, .3*gk, wet), dry = smoothstep(.06, uWashWet[k], wet);
+      if (k == 0) rep = laid*(1. - smoothstep(.92, 1.08, texture(uGap, ra).r + .1*(vn2(g/6. + 2.7) - .5)));   // behind the first wash the photo is gone: paper and paint (3/5, 4/5: not in its seams)
+      float rim = smoothstep(.15, .5, m[k])*(1. - smoothstep(.55, .95, m[k]));   // pigment drifts to the wet edge and stays there
+      float wetNow = max(1. - dry, againWet[k]);
+      float d = m[k]/max(msum, .001)*laid*(1. + .9*rim*dry + .12*wetNow + .3*again[k]); // the washes share the colour; wet paint looks darker; a second pass leaves more
+      d *= (1. + .55*(.5 - t0))*(.86 + .28*vn2(g/50. + fk*5.));          // granulation in the paper's valleys, an uneven charge of the brush
+      d *= 1. + .18*smoothstep(uWashWet[k], 2.*uWashWet[k], jump[k])*dry; // the lap mark shows once it has dried
+      dens += d*(k == 0 ? mix(Dw, D, .35) : D);
+      wetAny = max(wetAny, laid*wetNow);
+    }
+    // edge darkening: once dry, pigment piles up where two colours meet
+    vec2 e = 2./vec2(textureSize(uAbs, 0));
+    float edge = length(textureLod(uAbs, r + wob + vec2(e.x, 0.), 1.).rgb - textureLod(uAbs, r + wob - vec2(e.x, 0.), 1.).rgb)
+               + length(textureLod(uAbs, r + wob + vec2(0., e.y), 1.).rgb - textureLod(uAbs, r + wob - vec2(0., e.y), 1.).rgb);
+    dens *= 1. + .4*smoothstep(.1, .5, edge)*(1. - wetAny);
+    float gain = uWashGain + (1. - uWashGain)*.8*clamp(1. - 1.3*lv, 0., 1.);   // (light washes: Van Gogh) the darks are still laid full
+    vec3 painted = paper*exp(-dens*gain*inside);
+    col = mix(mix(paper, photo*paper/PAPER, shown), painted, rep);
+    col = mix(col, paper, .06*uFinish*inside);          // watercolour dries lighter
+    col *= P.rgb;                                       // brush strokes: glazes multiplied on top
+    col *= 1. - .14*P.a*(.5 - t0);                      // their pigment granulates too
+  } else {
+    // primed linen: an irregular plain weave; the photo lies on it, then the paint covers it
+    float tx = abs(sin(g.x*1.7 + 2.2*vn(g*vec2(.04, .5)))), ty = abs(sin(g.y*1.7 + 2.2*vn2(g*vec2(.5, .04))));
+    float weave = mix(tx, ty, step(0., sin(g.x*.85)*sin(g.y*.85)));
+    vec3 canvas = vec3(.93, .912, .875)*(.93 + .08*weave)*(.985 + .03*vn3(g/16.));
+    // under the paint the photo is only the drawing: through a thin stroke, and in a thin line between two, shows a soft
+    // lay-in of its colours, not its detail (paint within ~0.4% of the painting's size counts as near)
+    vec2 tr = .004*max(uRect.z, uRect.w)/uRes;
+    float near = max(max(P.a, max(texture(uPaint, uv + vec2(tr.x, 0.)).a, texture(uPaint, uv - vec2(tr.x, 0.)).a)),
+                     max(texture(uPaint, uv + vec2(0., tr.y)).a, texture(uPaint, uv - vec2(0., tr.y)).a));
+    vec3 under = mix(photo, textureLod(uPhoto, r, 3.5).rgb, smoothstep(.05, .5, near)*uFull);   // (3/5, 4/5: the photo itself shows in the gaps)
+    col = mix(canvas, under*(.95 + .07*weave), shown)*(1. - P.a) + P.rgb;
+    // impasto: the paint's thickness catches a light from the upper left
+    vec2 tp = 1./uRes; float R = (uVg == 1 ? 3. : 2.3)*uDpr;
+    float hl = texture(uHeight, uv - vec2(tp.x, 0.)).r, hr = texture(uHeight, uv + vec2(tp.x, 0.)).r;
+    float hd = texture(uHeight, uv - vec2(0., tp.y)).r, hu = texture(uHeight, uv + vec2(0., tp.y)).r;
+    vec3 n = normalize(vec3((hl - hr)*R, (hd - hu)*R, 1.));
+    vec3 lt = normalize(vec3(-.55, .6, .6));
+    float dif = dot(n, lt), spec = pow(max(dot(reflect(-lt, n), vec3(0, 0, 1)), 0.), 24.);
+    float bx = (uv.x*.8 + (1. - uv.y)*.5 - (uFinish*1.9 - .4))*5., band = exp(-bx*bx);   // a raking light sweeps once at the end
+    col *= .86 + .24*dif;
+    col += spec*(.10 + .45*band);
+    col *= mix(.97 + .05*weave, 1., P.a*.6);   // the weave shows where the paint is thin
+  }
+  o = vec4(clamp(col, 0., 1.), 1.);
+}`;
+
+function createPainter(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: false });
+  if (!gl) return null;
+  const compile = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const nm = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[nm] = gl.getUniformLocation(p, nm); }
+    return { p, u };
+  };
+  const SP = compile(STROKE_VS, STROKE_FS), CP = compile(FULL_VS, COMP_FS);
+
+  const tex = (w, h, data = null, wrap = gl.CLAMP_TO_EDGE) => {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    return t;
+  };
+  const noise = tex(256, 256, NOISE_TILE, gl.REPEAT);
+  let photo = tex(1, 1, new Uint8Array([200, 200, 200, 255]));
+  const abs = tex(1, 1, new Uint8Array([200, 200, 200, 255]), gl.MIRRORED_REPEAT);   // the simplified photo the watercolour washes read
+  const arr = tex(1, 1);                                                               // when each wash reaches each spot (s, half floats)
+  const gap = tex(1, 1);                                                               // where the first wash leaves the photo showing (half floats)
+
+  // the bendable strip shared by every stroke, and one instance buffer per set of strokes (16 floats each)
+  const corner = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, corner);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({ length: SEG + 1 }, (_, i) => [-1 + 2 * i / SEG, -1, -1 + 2 * i / SEG, 1]).flat()), gl.STATIC_DRAW);
+  const makeSet = () => {
+    const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(1 + i); gl.vertexAttribPointer(1 + i, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(1 + i, 1); }
+    gl.bindVertexArray(null);
+    return { vao, buf, starts: [] };
+  };
+  const sets = { paint: makeSet(), chart: makeSet() };
+  const empty = gl.createVertexArray();   // the composite draws one big triangle from gl_VertexID
+  const started = (starts, time) => { let lo = 0, hi = starts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m] <= time) lo = m + 1; else hi = m; } return lo; };
+  let fbo = null, cTex = null, hTex = null, W = 1, H = 1, washes = null, absOf = null;
+
+  return {
+    resize(w, h) {
+      if (w === W && h === H && fbo) return;
+      W = canvas.width = w; H = canvas.height = h;
+      if (fbo) { gl.deleteFramebuffer(fbo); gl.deleteTexture(cTex); gl.deleteTexture(hTex); }
+      cTex = tex(w, h); hTex = tex(w, h);
+      fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, cTex, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, hTex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    setPhoto(source) {   // with mipmaps: the washes read a blurred copy
+      gl.deleteTexture(photo); photo = tex(1, 1, null, gl.MIRRORED_REPEAT);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    },
+    setStrokes(name, data, starts) { const s = sets[name]; s.starts = starts; gl.bindBuffer(gl.ARRAY_BUFFER, s.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); },
+    setWashes(plan, simple) {
+      washes = plan;
+      gl.bindTexture(gl.TEXTURE_2D, arr);   // new for every painting: the brush lands elsewhere each time
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, plan.gw, plan.gh, 0, gl.RGBA, gl.FLOAT, plan.map);
+      gl.bindTexture(gl.TEXTURE_2D, gap);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, plan.gw, plan.gh, 0, gl.RED, gl.FLOAT, plan.gap);
+      if (absOf === simple) return;   // uploaded once per photo, with mipmaps (the first wash reads a blurred copy)
+      absOf = simple;
+      gl.bindTexture(gl.TEXTURE_2D, abs);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, simple.w, simple.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, simple.data);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    },
+    render(o) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H);
+      gl.clearBufferfv(gl.COLOR, 0, o.oil ? [0, 0, 0, 0] : [1, 1, 1, 0]);
+      gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+      gl.useProgram(SP.p); gl.enable(gl.BLEND);
+      if (o.oil) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);   // opaque paint covers
+      else gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);                // glazes multiply
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noise); gl.uniform1i(SP.u.uN, 0);
+      gl.uniform2f(SP.u.uRes, W, H); gl.uniform2f(SP.u.uSeed, ...o.off); gl.uniform1i(SP.u.uOil, o.oil ? 1 : 0);
+      // the painting, then the colour test beside it (painted with the plain brush)
+      for (const [set, rect, time, vg] of [[sets.paint, o.paintRect, o.tp, o.vg], [sets.chart, o.chartRect, o.t, false]]) {
+        const n = started(set.starts, time); if (!n) continue;
+        gl.bindVertexArray(set.vao);
+        gl.uniform4f(SP.u.uRect, ...rect); gl.uniform1f(SP.u.uUnit, Math.max(rect[2], rect[3]));
+        gl.uniform1f(SP.u.uTime, time); gl.uniform1i(SP.u.uVg, vg ? 1 : 0); gl.uniform1i(SP.u.uClip, set === sets.paint && !o.oil ? 1 : 0);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * SEG + 2, n);
+      }
+      gl.disable(gl.BLEND);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H);
+      gl.useProgram(CP.p); gl.bindVertexArray(empty);
+      [[cTex, 'uPaint'], [hTex, 'uHeight'], [photo, 'uPhoto'], [abs, 'uAbs'], [arr, 'uArr'], [gap, 'uGap'], [noise, 'uN']].forEach(([t, nm], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(CP.u[nm], i); });
+      gl.uniform2f(CP.u.uRes, W, H); gl.uniform2f(CP.u.uSeed, ...o.off); gl.uniform4f(CP.u.uRect, ...o.paintRect);
+      gl.uniform1i(CP.u.uOil, o.oil ? 1 : 0); gl.uniform1i(CP.u.uVg, o.vg ? 1 : 0);
+      gl.uniform1f(CP.u.uUnder, o.under); gl.uniform1f(CP.u.uFinish, o.finish); gl.uniform1f(CP.u.uFull, o.full ? 1 : 0);
+      gl.uniform1f(CP.u.uDpr, o.k); gl.uniform1f(CP.u.uTime, o.tp);
+      if (!o.oil && washes) {
+        gl.uniform1fv(CP.u.uWashThr, washes.thr); gl.uniform1fv(CP.u.uWashSoft, washes.soft); gl.uniform1fv(CP.u.uWashWet, washes.wet);
+        gl.uniform1f(CP.u.uWashGain, o.vg ? 0.5 : 0.82);   // watercolour stays light, the paper breathes (Van Gogh's: lighter still, the strokes carry the colour)
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+  };
+}
+
+// ════════════════════════════════════════════════════════════════════════
+//  The show: state, timeline, UI
+// ════════════════════════════════════════════════════════════════════════
+const cv = $('#cv'), stage = $('#stage'), chartEl = $('#chart'), noteEl = $('#note'), labelsEl = $('#labels'), saidEl = $('#said');
+const say = msg => { noteEl.textContent = msg; noteEl.hidden = !msg; };   // words only when something went wrong
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let main = null;
+try { main = createPainter(cv); } catch (e) { console.error(e); }
+if (!main) say('Serve un browser con WebGL2 per dipingere.');
+
+const S = { medium: 'oil', vg: false, cover: 5, photo: null, aspect: 0, fields: null, src: null, basePal: [], abs: null, seed: 0, quality: 1, off: [0, 0], pal: [], plan: null, lit: [], swatch: null, start: 0, t: 0, raf: 0, sample: SAMPLES[0], k: 1, paintRect: null, chartRect: null };
+const coarse = matchMedia('(pointer: coarse)').matches;
+const dpr = () => Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2);   // phones: 1.5× is plenty for paint, and ~45% fewer pixels to shade
+const isOil = () => S.medium === 'oil';
+const tl = () => {   // absolute times of each act, for this palette and these strokes
+  const K = S.pal.length, paint = T.swatchStart + (K - 1) * T.swatchGap + T.swatchDur - 0.1, finish = paint + (S.plan?.end ?? 0);
+  return { paint, finish, end: finish + T.finish };
+};
+
+// Place the painting in the stage (with room for its loose edge) and size the page canvas for the screen
+function layout() {
+  if (!S.aspect || !main) return;
+  const sr = stage.getBoundingClientRect(), pad = Math.max(14, Math.min(sr.width, sr.height) * 0.04), ar = S.aspect;
+  let w = sr.width - 2 * pad, h = w / ar; if (h > sr.height - 2 * pad) { h = sr.height - 2 * pad; w = h * ar; }
+  w = Math.max(40, Math.floor(w)); h = Math.max(40, Math.floor(h));
+  document.body.style.setProperty('--paint-w', w + 'px');
+  const k = Math.min(dpr(), 2400 / Math.max(innerWidth, innerHeight)) * S.quality;
+  main.resize(Math.round(innerWidth * k), Math.round(innerHeight * k));
+  const cr = chartEl.getBoundingClientRect();
+  S.k = k; S.margin = pad * k;   // the sheet around the painting that is surely free (the download keeps some of it)
+  S.paintRect = [(sr.left + (sr.width - w) / 2) * k, (sr.top + (sr.height - h) / 2) * k, w * k, h * k];
+  S.chartRect = [cr.left * k, cr.top * k, cr.width * k, cr.height * k];
+  buildSwatches();
+  draw(S.t);
+}
+
+function buildSwatches() {
+  if (!S.pal.length) return;
+  S.swatch = swatchStrokes(S.pal, isOil(), S.chartRect[2], S.chartRect[3], S.seed);
+  main.setStrokes('chart', S.swatch.data, S.swatch.t0);
+}
+// Under each test stroke: Van Gogh's name for the paint, and how much of the photo it covers.
+// Written before the layout is measured: the names can take a few lines, and the chart sits where they leave it
+function buildLabels() {
+  labelsEl.replaceChildren(...S.pal.map(c => {
+    const s = document.createElement('span'), pct = document.createElement('small');
+    pct.textContent = Math.round(c.share * 100) + '%';
+    s.append(c.pig, pct);
+    return s;
+  }));
+}
+
+// Per photo: analyse once (palette + edge directions) — the expensive part never runs per frame.
+// `blob` may still be on its way (a sample being downloaded): only the latest choice is painted.
+let photoReq = 0;
+async function usePhoto(blob, sampleName) {
+  if (!main) return;
+  const id = ++photoReq;
+  try {
+    const bmp = await createImageBitmap(await blob, { imageOrientation: 'from-image' });
+    if (id !== photoReq) { bmp.close(); return; }          // another photo was chosen meanwhile
+    S.sample = sampleName || null;
+    document.querySelectorAll('.thumb').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.name === sampleName)));
+    S.src = pixels(bmp, 400);                               // colours under each brush
+    S.fields = edgeFields(S.src);                           // which way the strokes run
+    S.basePal = extractPalette(pixels(bmp, 96));            // up to 6 dominant colours: the same regions every time
+    S.abs = null;                                           // the watercolour's simplified photo: made when first needed
+    S.photo = drawn(bmp, 1600);                             // the photo under the paint (kept, should the GPU forget it)
+    S.aspect = bmp.width / bmp.height;
+    bmp.close();                                            // a phone photo decoded at full size is ~200 MB: let it go
+    say('');
+    main.setPhoto(S.photo);
+    restart();
+  } catch (e) {
+    console.error(e); say('Non riesco a leggere questa immagine: prova un JPG o un PNG.');
+  }
+}
+
+// Per photo + choices, and on "Ridipingi": a new seed, the colours ordered as a painter would, strokes and washes planned, the show started
+function restart() {
+  if (!S.photo || !main) return;
+  say('');   // an old note (a failed save, an unreadable file) does not outlive the next painting
+  const oil = isOil();
+  document.body.dataset.medium = S.medium;
+  // every start is a new painting: a new seed for the hand, the paints and the sheet ("Rivedi" replays the same one)
+  S.seed = (Math.random() * 4294967296) >>> 0;
+  const r = mulberry(S.seed);
+  S.off = [r() * 64, r() * 64];
+  S.pal = S.basePal.map(c => {   // paint is never mixed exactly the same twice
+    const rgb = c.rgb.map(v => clamp(v * (0.97 + 0.06 * r()), 0, 1));
+    return { rgb, lab: oklab(...rgb), share: c.share };
+  });
+  // watercolour goes light → dark (the paper's white can't come back); oil dark → light, highlights last
+  S.pal.sort((a, b) => oil ? a.lab[0] - b.lab[0] : b.lab[0] - a.lab[0]);
+  namePigments(S.pal);
+  let wash = null;
+  if (!oil) {   // watercolour: washes light → dark over the photo, then the brush
+    S.abs ??= simplified({ width: S.src.width, height: S.src.height, data: simplified(S.src, 3).data }, 3);   // twice: softer, rounder patches
+    wash = planWashes(S.abs, S.seed, (5 - S.cover) / 5);
+    main.setWashes(wash, S.abs);
+  }
+  // when each paint lifts on the chart: oil, when its masses start; watercolour, when the wash that ends at its value starts
+  // (a colour lighter than the first wash is the paper left white: it never lifts)
+  S.lit = oil ? [] : S.pal.map(c => {
+    const L = 0.3 * c.rgb[0] + 0.59 * c.rgb[1] + 0.11 * c.rgb[2], k = wash.thr.filter(t => L < t).length - 1;
+    return k < 0 ? Infinity : wash.start[k];
+  });
+  S.plan = buildStrokes(S.src, S.fields, S.pal, S.medium, S.vg, S.seed, S.off, wash, (5 - S.cover) / 5);
+  if (oil) S.lit = S.plan.lit;   // a colour lifts on the chart when its masses start
+  main.setStrokes('paint', S.plan.data, S.plan.t0);
+  buildLabels();
+  layout();
+  play(reduced ? tl().end : 0);
+}
+
+function play(from = 0) {
+  if (!S.plan) return;
+  cancelAnimationFrame(S.raf);
+  S.start = performance.now() - from * 1000;
+  $('#save').disabled = true; saidEl.textContent = '';
+  let last = 0, frames = 0, slow = 0;
+  const tick = now => {
+    // performance guard: if many of the first frames are slow, paint on a smaller canvas (the eye forgives softness, not stutter)
+    if (last && frames++ < 120 && now - last > 28 && ++slow >= 12 && S.quality > 0.6) { S.quality *= 0.75; slow = 0; layout(); }
+    last = now;
+    S.t = (now - S.start) / 1000; draw(S.t);
+    if (S.t < tl().end) S.raf = requestAnimationFrame(tick);   // the loop stops when the painting is done: zero cost at rest
+    else $('#save').disabled = false;
+  };
+  S.raf = requestAnimationFrame(tick);
+}
+
+function draw(t) {
+  if (!S.plan || !main || !S.paintRect) return;
+  const L = tl(), tp = t - L.paint;
+  main.render({ t, tp, oil: isOil(), vg: S.vg, full: S.cover === 5, off: S.off, under: smooth(0, T.photoIn, t), finish: smooth(L.finish, L.end, t),
+    k: S.k, paintRect: S.paintRect, chartRect: S.chartRect });
+  // on the chart lifts the paint being tested, then the one being laid down (oil), or every paint of the wash being laid (watercolour)
+  let on = () => false;
+  if (t >= T.swatchStart && tp < 0) { const a = Math.min(S.pal.length - 1, Math.floor((t - T.swatchStart) / T.swatchGap)); on = k => k === a; }
+  else if (tp >= 0 && tp < T.masses) { const cur = Math.max(-1, ...S.lit.filter(s0 => s0 <= tp)); on = k => S.lit[k] === cur; }
+  [...labelsEl.children].forEach((s, k) => s.classList.toggle('on', on(k)));
+  if (t >= L.end && !saidEl.textContent) saidEl.textContent = 'Quadro finito.';   // a screen reader hears that it is done
+}
+
+// ── Controls ──
+document.querySelectorAll('[data-medium]').forEach(b => b.onclick = () => {
+  if (S.medium === b.dataset.medium) return;
+  S.medium = b.dataset.medium;
+  document.querySelectorAll('[data-medium]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  restart();
+});
+document.querySelectorAll('[data-cover]').forEach(b => b.onclick = () => {   // how much of the photo gets painted: a new painting
+  if (S.cover === +b.dataset.cover) return;
+  S.cover = +b.dataset.cover;
+  document.querySelectorAll('[data-cover]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  restart();
+});
+$('#vg').onchange = e => { S.vg = e.target.checked; restart(); };
+$('#replay').onclick = () => play(0);       // the same painting again
+$('#again').onclick = () => restart();      // a new painting: new seed, same photo and brush
+const skip = () => { if (S.plan && S.t < tl().end) play(tl().end); };   // straight to the finished painting
+stage.onclick = skip;
+addEventListener('keydown', e => { if (e.key === 'Escape') skip(); });
+$('#mine').onclick = () => $('#file').click();   // a real button, so the keyboard reaches it too
+$('#file').onchange = e => { const f = e.target.files[0]; if (f) usePhoto(f, null); e.target.value = ''; };
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) usePhoto(f, null); });
+
+SAMPLES.forEach(name => {
+  const b = document.createElement('button');
+  b.className = 'thumb'; b.dataset.name = name; b.style.backgroundImage = `url(${name}-t.jpg)`;
+  b.setAttribute('aria-label', 'Dipingi: ' + SAMPLE_NAMES[name]); b.setAttribute('aria-pressed', 'false');
+  b.onclick = () => usePhoto(fetch(name + '.jpg').then(r => r.blob()), name);
+  $('#photos').appendChild(b);
+});
+
+// Download: the painting with a margin of its sheet. The artifact viewer offers a save capability; a plain page uses a link
+let downloads = null;
+window.claude?.use?.('downloads').then(d => { downloads = d; }).catch(() => {});
+$('#save').onclick = () => {
+  draw(S.t);   // a fresh frame, copied in the same task
+  const [x, y, w, h] = S.paintRect, m = Math.min(Math.max(w, h) * 0.05, S.margin);
+  const sx = Math.max(0, Math.floor(x - m)), sy = Math.max(0, Math.floor(y - m));
+  const c = document.createElement('canvas');
+  c.width = Math.min(cv.width - sx, Math.ceil(w + 2 * m)); c.height = Math.min(cv.height - sy, Math.ceil(h + 2 * m));
+  c.getContext('2d').drawImage(cv, sx, sy, c.width, c.height, 0, 0, c.width, c.height);
+  c.toBlob(async blob => {
+    const name = `irodori-${S.sample || 'foto'}-${S.vg ? 'van-gogh-' : ''}${isOil() ? 'olio' : 'acquerello'}.png`;
+    const dl = downloads || await window.claude?.use?.('downloads').catch(() => null);   // the viewer may answer late
+    if (dl) { try { await dl.save({ filename: name, data: blob }); } catch (e) { if (e?.code !== 'declined') say('Salvataggio non riuscito qui.'); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }, 'image/png');
+};
+
+new ResizeObserver(() => layout()).observe(stage);
+addEventListener('scroll', layout, { passive: true });   // phone on its side: the colour test is drawn on the canvas, so it follows its labels as the column scrolls
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(S.raf); });
+cv.addEventListener('webglcontextrestored', () => {
+  main = createPainter(cv);
+  if (main && S.photo) { main.setPhoto(S.photo); restart(); }
+});
+// test hook for screenshots: render one moment of the show
+window.__irodori = { seek: t => { cancelAnimationFrame(S.raf); if (S.quality !== 1) { S.quality = 1; layout(); }   // screenshots at full quality, even on a slow test machine
+   S.t = t; draw(t); $('#save').disabled = t < tl().end; }, state: S, tl };
+
+if (main) usePhoto(fetch(SAMPLES[0] + '.jpg').then(r => r.blob()), SAMPLES[0]);
+}
+</script>
+</body>
+</html>
